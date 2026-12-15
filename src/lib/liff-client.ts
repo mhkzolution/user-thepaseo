@@ -4,8 +4,8 @@ import liff from "@line/liff";
 
 let initialized = false;
 
-export async function initLiff() {
-  if (initialized) return;
+export async function initLiff(): Promise<boolean> {
+  if (initialized) return true;
 
   try {
     await liff.init({
@@ -13,7 +13,9 @@ export async function initLiff() {
     });
     initialized = true;
     console.log("✔ LIFF Initialized");
+    return true;
   } catch (err) {
     console.log("❌ LIFF Init Failed:", err);
+    return false;
   }
 }

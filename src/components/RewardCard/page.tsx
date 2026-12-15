@@ -129,7 +129,7 @@ export default function RewardCard() {
                           setSelectedRewardId(reward.id);
                           setShowModal(true);
                         }}
-                        className="inline-flex items-center justify-center md:w-60% w-full px-3 md:py-2 py-1 bg-paseo hover:bg-paseo-hover text-white rounded-lg md:text-base text-sm gap-1"
+                        className="inline-flex items-center justify-center md:w-60% w-full px-3 md:py-2 py-2 bg-paseo hover:bg-paseo-hover text-white rounded-lg md:text-base text-sm gap-1"
                       >
                         <RiCoupon2Fill size={16} />
                         <span className="text-xs whitespace-nowrap">ใช้รางวัล</span>

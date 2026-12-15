@@ -1,0 +1,25 @@
+.surface {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 200ms ease, transform 200ms ease;
+}
+
+.surface[data-state="closed"] {
+  opacity: 0;
+  transform: translateY(8px);
+  transition-duration: 150ms;
+}
+
+.mobile {
+  height: 100dvh;
+  padding-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .surface,
+  .surface[data-state="closed"] {
+    transform: none;
+    transition: opacity 150ms ease;
+  }
+}

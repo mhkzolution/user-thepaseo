@@ -5,6 +5,12 @@ import liff from "@line/liff";
 import { fetchWithAuth } from "@/lib/fetchWithAuth"
 import { signIn } from "next-auth/react";
 import { initLiff } from "./liff-client";
+import {
+  beginLiffLogin,
+  buildLiffLoginRedirectUri,
+  consumeAuthDestination,
+  resolveAuthDestination,
+} from "./auth-destination";
 
 export async function loginWithLineHybrid() {
   const API_URL = process.env.NEXT_PUBLIC_API_URL!
@@ -20,20 +26,42 @@ export async function loginWithLineHybrid() {
   // ------------------------------
   // กรณีไม่ได้เปิดผ่าน LINE → ใช้ OAuth ปกติ
   // ------------------------------
+  const destinationFor = (liffReady: boolean) =>
+    resolveAuthDestination({
+      search: window.location.search,
+      pathname: window.location.pathname,
+      storage: localStorage,
+      liffReady,
+    })
+
+  const loginWithLiff = (destination: string) => {
+    if (destination !== "/") {
+      beginLiffLogin(localStorage, destination)
+      liff.login({
+        redirectUri: buildLiffLoginRedirectUri(window.location.href, destination),
+      })
+      return
+    }
+    liff.login()
+  }
+
   if (!isLineUA) {
     console.log("🔥 Not LINE App → Using OAuth Login");
-    return signIn("line", { callbackUrl: "/" });
+    const destination = destinationFor(false)
+    return signIn("line", { callbackUrl: destination });
   }
 
   // ------------------------------
   // 2) พยายาม init LIFF
   // ------------------------------
+  let liffReady = false
   try {
-    await initLiff();
+    liffReady = await initLiff();
     await liff.ready;
   } catch (err) {
     console.log("❌ LIFF init error:", err);
   }
+  const destination = destinationFor(liffReady)
 
   let isInClient = false;
 
@@ -52,11 +80,11 @@ export async function loginWithLineHybrid() {
   if (isLineUA && !isInClient) {
     console.log("⚠️ LINE UA แต่ LIFF ไม่ใช่ client → Force LIFF Login");
     try {
-      liff.login();
+      loginWithLiff(destination);
       return;
     } catch {
       console.log("❌ Force LIFF Login Error → fallback OAuth");
-      return signIn("line", { callbackUrl: "/" });
+      return signIn("line", { callbackUrl: destination });
     }
   }
 
@@ -65,7 +93,7 @@ export async function loginWithLineHybrid() {
   // ------------------------------
   if (!liff.isLoggedIn()) {
     console.log("🔑 Logging in via LIFF...");
-    liff.login();
+    loginWithLiff(destination);
     return;
   }
 
@@ -75,7 +103,7 @@ export async function loginWithLineHybrid() {
 const idToken = liff.getIDToken();
 
 if (!idToken) {
-  liff.login();
+  loginWithLiff(destination);
   return;
 }
 
@@ -92,6 +120,7 @@ if (!idToken) {
   }
 
   localStorage.setItem("token", data.token)
+  consumeAuthDestination(localStorage)
 
-  window.location.href = "/"
+  window.location.href = destination
 }

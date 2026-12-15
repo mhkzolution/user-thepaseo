@@ -92,20 +92,25 @@ function buildYearOptions(): { value: string; label: string }[] {
 const YEAR_OPTIONS = buildYearOptions()
 
 const selectClass =
-  'w-full pt-2 pb-2 pl-3 pr-8 border rounded-lg bg-white text-xs text-center appearance-none ' +
+  'w-full pt-2 pb-2 pl-3 pr-8 border bg-white text-xs text-center appearance-none ' +
   'focus-visible:border-ring focus-visible:ring-paseo focus-visible:ring-[2px] ' +
   'disabled:bg-gray-200 disabled:text-gray-400'
 
 type Props = {
   value: string
   onChange: (isoDate: string) => void
+  roundedClassName?: string
 }
 
 /**
  * เก็บ วัน/เดือน/ปี ใน state ภายใน — ไม่ส่ง onChange('') ระหว่างเลือกไม่ครบ
  * (กันหน้า controlled ได้ค่าว่างแล้ว <select> แสดงแค่ placeholder)
  */
-export default function BirthdaySelect({ value, onChange }: Props) {
+export default function BirthdaySelect({
+  value,
+  onChange,
+  roundedClassName = "rounded-lg",
+}: Props) {
   const parsed = parseIsoDate(value)
   const [day, setDay] = useState(parsed.day)
   const [month, setMonth] = useState(parsed.month)
@@ -149,7 +154,7 @@ export default function BirthdaySelect({ value, onChange }: Props) {
         <select
           value={day}
           onChange={(e) => commit(e.target.value, month, yearBe)}
-          className={selectClass}
+          className={`${selectClass} ${roundedClassName}`}
           aria-label="วัน"
         >
           <option value="" disabled>
@@ -167,7 +172,7 @@ export default function BirthdaySelect({ value, onChange }: Props) {
         <select
           value={month}
           onChange={(e) => commit(day, e.target.value, yearBe)}
-          className={selectClass}
+          className={`${selectClass} ${roundedClassName}`}
           aria-label="เดือน"
         >
           <option value="" disabled>
@@ -185,7 +190,7 @@ export default function BirthdaySelect({ value, onChange }: Props) {
         <select
           value={yearBe}
           onChange={(e) => commit(day, month, e.target.value)}
-          className={selectClass}
+          className={`${selectClass} ${roundedClassName}`}
           aria-label="ปี พ.ศ."
         >
           <option value="" disabled>

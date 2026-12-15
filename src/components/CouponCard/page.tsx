@@ -17,6 +17,7 @@ interface CouponData {
   used: boolean;
   status: "ACTIVE" | "USED" | "EXPIRED";
   assignedAt: string;
+  redeemCode?: string | null;
   coupon: {
     id: string;
     code: string;
@@ -97,7 +98,9 @@ export default function CouponCard() {
                   </p>
 
                   <div className="w-full items-start text-center gap-1 mt-1 p-2 rounded-lg bg-gray-100 border">
-                    <p className="text-xs">{userCoupon.coupon.code}</p>
+                    <p className="text-xs font-mono tracking-wide">
+                      {userCoupon.redeemCode || userCoupon.coupon.code}
+                    </p>
                   </div>
                   
                   
@@ -121,7 +124,7 @@ export default function CouponCard() {
                           setSelectedCouponId(userCoupon.id);
                           setShowModal(true);
                         }}
-                        className="inline-flex items-center justify-center md:w-60% w-full px-3 md:py-2 py-1 bg-paseo hover:bg-paseo-hover text-white rounded-lg md:text-base text-sm gap-1"
+                        className="inline-flex items-center justify-center md:w-60% w-full px-3 md:py-2 py-2 bg-paseo hover:bg-paseo-hover text-white rounded-lg md:text-base text-sm gap-1"
                       >
                         <RiCoupon2Fill size={16} />
                         <span className="text-xs whitespace-nowrap">ใช้คูปอง</span>

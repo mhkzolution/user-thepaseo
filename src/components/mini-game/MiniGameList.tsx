@@ -136,18 +136,18 @@ export default function MiniGameList({
                 <div className="embla__slide_coupon relative w-full" key={game.id}>
                   <Link
                     href={getGameHref(game)}
-                    className="w-full h-full flex flex-row p-0 rounded-xl overflow-hidden transition"
+                    className="paseo-press w-full h-full flex flex-row p-0 rounded-xl overflow-hidden"
                   >
                     <div className="relative w-full h-full flex flex-col">
                       <div className="relative w-full h-full flex flex-col">
-                        <div className="w-full aspect-square rounded-xl overflow-hidden p-3 bg-gray-100">
+                        <div className="paseo-card-image relative w-full aspect-square overflow-hidden p-3 bg-gray-100">
                           {game.imageUrl ? (
                             <Image
                               src={game.imageUrl}
                               alt={game.name}
                               width={300}
                               height={300}
-                              className="w-full h-full rounded-xl object-cover"
+                              className="paseo-press-image w-full h-full rounded-xl object-cover"
                               unoptimized
                               priority
                               placeholder="blur"
@@ -164,14 +164,10 @@ export default function MiniGameList({
                           )}
                         </div>
 
-                        <div className="w-full rounded-xl flex flex-col gap-2 p-2 bg-gray-100">
-                          <div className="w-full px-1" style={{ minHeight: "2rem" }}>
-                            <h3 className="text-xs font-semibold line-clamp-2 leading-4 text-center">
-                              {game.name.length > 40
-                                ? game.name.substring(0, 40) + "..."
-                                : game.name}
-                            </h3>
-                          </div>
+                        <div className="paseo-card-body w-full flex flex-col gap-2 p-2 bg-gray-100">
+                          <h3 className="paseo-card-title text-xs font-semibold leading-4">
+                            {game.name}
+                          </h3>
 
                           <button
                             type="button"

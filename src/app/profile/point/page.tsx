@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Loading from "@/components/loading";
 import { fetchWithAuth } from "@/lib/fetchWithAuth"
+import { loginUrlForPath } from "@/lib/auth-destination"
 import Image from "next/image";
 
 import { MdDiscount } from "react-icons/md";
@@ -66,6 +67,12 @@ export default function HistoryScorePage() {
       setLoading(true);
       try {
         const res = await fetchWithAuth(`${API_URL}/history?page=${page}&limit=${PAGE_SIZE}`);
+        if (res.status === 401) {
+          window.location.replace(
+            loginUrlForPath(`${window.location.pathname}${window.location.search}`)
+          );
+          return;
+        }
         if (!res.ok) throw new Error("Failed to fetch history");
 
         const data = await res.json();

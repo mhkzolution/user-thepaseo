@@ -7,6 +7,10 @@ import Loading from "@/components/loading";
 import useEmblaCarousel from "embla-carousel-react";
 import { fetchWithAuth } from "@/lib/fetchWithAuth";
 import { RiMegaphoneLine } from "react-icons/ri";
+import { couponCardAction, resolveCouponCta } from "@/lib/couponCta";
+import BranchBadge from "@/components/branch/BranchBadge";
+import { useMemberBranches } from "@/lib/useMemberBranches";
+import type { BranchRef } from "@/lib/branch-badge";
 
 type Coupon = {
   id: string;
@@ -16,6 +20,9 @@ type Coupon = {
   startDate: string;
   endDate: string;
   pointCost: string;
+  redemptionStatus?: string | null;
+  redemptionMessage?: string | null;
+  branches?: BranchRef[];
 };
 
 export default function CouponList({
@@ -29,6 +36,7 @@ export default function CouponList({
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [loading, setLoading] = useState(true);
   const [emblaRef, emblaApi] = useEmblaCarousel();
+  const memberBranches = useMemberBranches();
 
   useEffect(() => {
     const fetchCoupons = async () => {
@@ -104,6 +112,7 @@ export default function CouponList({
               if (now < startDate) status = "กำลังจะจัด";
               else if (now >= startDate && now <= endDate) status = "กำลังจัด";
               else status = "สิ้นสุดแล้ว";
+              const cta = couponCardAction(resolveCouponCta(r, { status }), r.pointCost, r.redemptionStatus);
       
               return (
                 <div
@@ -114,17 +123,18 @@ export default function CouponList({
                   {/* Card เนื้อหา */}
                   <Link
                     href={`/coupon/${r.id}`}
-                    className="w-full h-full flex flex-row p-0 rounded-xl overflow-hidden transition"
+                    className="paseo-press w-full h-full flex flex-row p-0 rounded-xl overflow-hidden"
                   >
                     <div className="relative w-full h-full flex flex-col">
                       <div className="relative w-full h-full flex flex-col">
-                        <div className="w-full aspect-square rounded-xl overflow-hidden p-3 bg-gray-100">
+                        <div className="paseo-card-image relative w-full aspect-square overflow-hidden p-3 bg-gray-100">
+                          <BranchBadge branches={r.branches} allBranches={memberBranches} />
                           <Image
                             src={r.imageUrl || "/main/no-image.png"}
                             alt={r.name}
                             width={300}
                             height={300}
-                            className="w-full h-full rounded-xl"
+                            className="paseo-press-image w-full h-full rounded-xl"
                             unoptimized
                             priority
                             placeholder="blur"
@@ -132,28 +142,24 @@ export default function CouponList({
                           />
                         </div>
                     
-                        <div className="w-full rounded-xl flex flex-col gap-2 p-2 bg-gray-100">
+                        <div className="paseo-card-body w-full flex flex-col gap-2 p-2 bg-gray-100">
 
-                          <div className="w-full px-1" style={{ minHeight: "2rem" }}>
-                            <h3 className="text-xs font-semibold line-clamp-2 leading-4 text-center">
-                              {r.name.length > 40 ? r.name.substring(0, 40) + "..." : r.name}
-                            </h3>
-                          </div>
+                          <h3 className="paseo-card-title text-xs font-semibold leading-4">
+                            {r.name}
+                          </h3>
                                             
+                          {!cta.hidden && (
                           <button
-                            className={`py-1 w-full rounded-full text-xs md:text-sm font-bold flex flex-row items-center justify-center gap-2 hover:text-black ${
-                            status === "สิ้นสุดแล้ว"
+                            className={`py-1 w-full rounded-full text-xs md:text-sm font-bold flex flex-row items-center justify-center gap-2 ${
+                            cta.disabled
                               ? "bg-gray-300 text-gray-600 cursor-not-allowed"
                               : "bg-paseo text-white"
                             }`}
-                            disabled={status === "สิ้นสุดแล้ว"}
+                            disabled={cta.disabled}
                           >
-                            {status === "สิ้นสุดแล้ว"
-                              ? "สิ้นสุดแล้ว"
-                              : Number(r.pointCost) === 0
-                              ? "รับสิทธิ์"
-                              : `${r.pointCost} พอยท์`}
+                            {cta.label}
                           </button>
+                          )}
                         </div>
                       </div>
 

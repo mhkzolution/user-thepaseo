@@ -6,6 +6,7 @@ import BackButton from '../BackButton/page';
 import UserProfile from "@/components/UserProfile/page";
 
 import { IoHeartSharp } from "react-icons/io5";
+import { SearchTrigger } from "@/components/search/search-trigger";
 
 interface Props {
   showBack?: boolean;
@@ -33,12 +34,15 @@ export default function HeaderMobile({ showBack = true, showFavorite = true }: P
 
         {showFavorite && (
         <div className="absolute top-0 right-4">
-          <Link
-            href="/favorite"
-            className="flex flex-row items-center gap-2 p-1 bg-paseo text-white rounded-full"
-          >
-            <IoHeartSharp size={24} />
-          </Link>
+          <div className="flex items-center gap-2">
+            <SearchTrigger variant="mobile" />
+            <Link
+              href="/favorite"
+              className="flex flex-row items-center gap-2 p-1 bg-paseo text-white rounded-full"
+            >
+              <IoHeartSharp size={24} />
+            </Link>
+          </div>
         </div>
         )}
       </div>

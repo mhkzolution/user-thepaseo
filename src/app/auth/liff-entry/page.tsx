@@ -3,48 +3,131 @@
 
 import { useEffect } from "react";
 import liff from "@line/liff";
-import { signIn } from "next-auth/react";
+import { Capacitor } from "@capacitor/core";
 import { useRouter } from "next/navigation";
+import { initLiff } from "@/lib/liff-client";
+import {
+  beginLiffLogin,
+  buildLiffLoginRedirectUri,
+  clearMemberSession,
+  consumeAuthDestination,
+  liffLoginGate,
+  loginUrlForPath,
+  probeMemberSession,
+  resolveAuthDestination,
+  sessionResumeAction,
+} from "@/lib/auth-destination";
 
 export default function LiffEntry() {
   const router = useRouter();
 
   useEffect(() => {
-    const autoLogin = async () => {
-      try {
-        await liff.init({ liffId: process.env.NEXT_PUBLIC_LINE_LIFF_ID! });
+    let cancelled = false;
 
-        // ถ้ายังไม่ได้ล็อกอินใน LINE → บังคับ login
-        if (!liff.isLoggedIn()) {
-          liff.login(); // ไม่ต้องใส่ redirectUri เพราะเราอยู่ใน LIFF อยู่แล้ว
+    const autoLogin = async () => {
+      const ready = await initLiff();
+      if (cancelled) return;
+
+      const dest = resolveAuthDestination({
+        search: window.location.search,
+        pathname: window.location.pathname,
+        storage: localStorage,
+        liffReady: ready,
+      });
+      const loginUrl = loginUrlForPath(dest);
+
+      try {
+        if (!ready) {
+          router.push(loginUrl);
           return;
         }
 
-        // ถ้าล็อกอินแล้ว → ดึง ID Token แล้ว signIn ทันที
+        const storedToken = localStorage.getItem("token");
+        if (storedToken) {
+          const action = sessionResumeAction({
+            hasToken: true,
+            meStatus: await probeMemberSession(
+              process.env.NEXT_PUBLIC_API_URL || "",
+              storedToken
+            ),
+          });
+          if (cancelled) return;
+          if (action === "resume") {
+            consumeAuthDestination(localStorage);
+            window.location.replace(dest);
+            return;
+          }
+          if (action === "clear") {
+            clearMemberSession(localStorage);
+          }
+          if (action === "stay") {
+            router.push(loginUrl);
+            return;
+          }
+        }
+
+        if (!liff.isLoggedIn()) {
+          const gate = liffLoginGate(localStorage);
+          if (gate === "wait") return;
+          if (gate === "stop") {
+            router.replace(loginUrl);
+            return;
+          }
+          beginLiffLogin(localStorage, dest);
+          if (dest !== "/") {
+            liff.login({
+              redirectUri: buildLiffLoginRedirectUri(window.location.href, dest),
+            });
+            return;
+          }
+          liff.login();
+          return;
+        }
+
         const idToken = liff.getIDToken();
 
         if (!idToken) {
-          router.push("/auth/login");
+          router.push(loginUrl);
           return;
         }
 
-        const result = await signIn("line-liff", {
-          idToken,
-          redirect: false,
-        });
+        const res = await fetch(
+          `${process.env.NEXT_PUBLIC_API_URL}/auth/line`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ idToken }),
+          }
+        );
+        const data = await res.json();
+        if (cancelled) return;
 
-        if (result?.ok) {
-          router.replace("/"); // หรือ /home, /point อะไรก็ได้ที่ต้องการ
-        } else {
-          router.push("/auth/login");
+        if (!res.ok || typeof data.token !== "string" || !data.token) {
+          router.push(loginUrl);
+          return;
         }
+
+        if (Capacitor.isNativePlatform()) {
+          const deepLink = new URL("user.thepaseo://login");
+          deepLink.searchParams.set("token", data.token);
+          if (dest !== "/") deepLink.searchParams.set("redirect", dest);
+          window.location.href = deepLink.toString();
+          return;
+        }
+
+        localStorage.setItem("token", data.token);
+        consumeAuthDestination(localStorage);
+        window.location.replace(dest);
       } catch (err) {
         console.error("LIFF Auto Login Failed", err);
-        router.push("/auth/login");
+        router.push(loginUrl);
       }
     };
 
-    autoLogin();
+    void autoLogin();
+    return () => {
+      cancelled = true;
+    };
   }, [router]);
 
   return (

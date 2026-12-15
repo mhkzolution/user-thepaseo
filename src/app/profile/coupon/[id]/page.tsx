@@ -159,11 +159,7 @@ export default function CouponDetailPage() {
 
       {/* Modal ยืนยัน */}
       {showModal && (
-        <div
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
-              style={{ backdropFilter: "blur(2px)" }}
-            >
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-2">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
             <div className="bg-white rounded-xl shadow-lg p-6 w-80 space-y-4 text-center">
                 <h2 className="text-xl font-bold">ยืนยันการใช้คูปอง</h2>
                 <p className="text-sm text-gray-600">
@@ -186,17 +182,12 @@ export default function CouponDetailPage() {
                 </button>
                 </div>
             </div>
-          </div>
         </div>
       )}
 
       {/* ข้อความหลังใช้สำเร็จ */}
       {showModal && successMessage && (
-        <div
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
-              style={{ backdropFilter: "blur(2px)" }}
-            >
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-2">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
             <div className="bg-white p-6 rounded-xl shadow-md max-w-sm w-full text-center">
               <h2 className="text-lg font-semibold mb-2">{successMessage}</h2>
               <p className="text-gray-600 mb-4">คุณสามารถกลับไปยังหน้าคูปองของคุณได้</p>
@@ -208,7 +199,6 @@ export default function CouponDetailPage() {
                 ตกลง
               </button>
             </div>
-          </div>
         </div>
       )}
     </>

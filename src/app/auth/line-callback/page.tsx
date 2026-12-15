@@ -1,33 +1,58 @@
 "use client";
 
 import { useEffect } from "react";
+import {
+  consumeAuthDestination,
+  resolveAuthDestination,
+} from "@/lib/auth-destination";
+import { initLiff } from "@/lib/liff-client";
 
 export default function LineCallback() {
   useEffect(() => {
-    const current = new URL(window.location.href);
-    const token = current.searchParams.get("token");
-    const code = current.searchParams.get("code");
-    const state = current.searchParams.get("state");
+    let cancelled = false;
 
-    const deepLink = new URL("user.thepaseo://login");
+    const finish = async () => {
+      const initial = new URL(window.location.href);
+      const ready = initial.searchParams.has("liff.state") ? await initLiff() : false;
+      if (cancelled) return;
+      const current = new URL(window.location.href);
+      const token = current.searchParams.get("token");
+      const code = current.searchParams.get("code");
+      const state = current.searchParams.get("state");
+      const dest = resolveAuthDestination({
+        search: current.search,
+        pathname: current.pathname,
+        storage: localStorage,
+        liffReady: ready,
+      });
 
-    if (token) deepLink.searchParams.set("token", token);
-    if (code) deepLink.searchParams.set("code", code);
-    if (state) deepLink.searchParams.set("state", state);
+      if (token) {
+        localStorage.setItem("token", token);
+      }
+      consumeAuthDestination(localStorage);
 
-    const deepLinkUrl = deepLink.toString();
+      const inLine = /line/i.test(navigator.userAgent);
+      if (inLine) {
+        window.location.replace(dest);
+        return;
+      }
 
-    if (token) {
-      localStorage.setItem("token", token);
-    }
+      const deepLink = new URL("user.thepaseo://login");
+      if (token) deepLink.searchParams.set("token", token);
+      if (code) deepLink.searchParams.set("code", code);
+      if (state === "line_login") deepLink.searchParams.set("state", state);
+      if (dest !== "/") deepLink.searchParams.set("redirect", dest);
 
-    // เปิดกลับเข้า App
-    window.location.href = deepLinkUrl;
+      window.location.href = deepLink.toString();
+      window.setTimeout(() => {
+        window.location.replace(dest);
+      }, 1500);
+    };
 
-    // fallback ถ้าไม่มี app
-    window.setTimeout(() => {
-      window.location.replace("/");
-    }, 1500);
+    void finish();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return (

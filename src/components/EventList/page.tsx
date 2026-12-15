@@ -9,6 +9,13 @@ import Loading from "@/components/loading";
 import { dateFromBangkokWallClock } from "@/lib/bangkokDate";
 import { RiMegaphoneLine } from "react-icons/ri";
 import React from "react";
+import BranchBadge from "@/components/branch/BranchBadge";
+import BranchFilter from "@/components/branch/BranchFilter";
+import { useMemberBranches } from "@/lib/useMemberBranches";
+import { useBranchFilterState } from "@/lib/usePreferredBranch";
+import type { BranchRef } from "@/lib/branch-badge";
+
+const noBranches: BranchRef[] = [];
 
 type Event = {
   id: string;
@@ -19,6 +26,7 @@ type Event = {
   endDate: string;
   registrations: number;
   joined?: boolean;
+  branches?: BranchRef[];
 };
 
 
@@ -31,15 +39,19 @@ export default function EventList({
   hideExpired = false,
   showViewAllLink,
   hideWhenEmpty = false,
+  enableBranchFilter = false,
 }: {
   shopId?: string;
   hideExpired?: boolean;
   showViewAllLink?: boolean;
   hideWhenEmpty?: boolean;
+  enableBranchFilter?: boolean;
 }) {
   const API_URL = process.env.NEXT_PUBLIC_API_URL!
   const [events, setEvents] = useState<Event[]>([]);
   const [loading, setLoading] = useState(true);
+  const memberBranches = useMemberBranches();
+  const branchFilter = useBranchFilterState(enableBranchFilter ? memberBranches : noBranches);
 
   useEffect(() => {
     const fetchEvents = async () => {
@@ -65,6 +77,9 @@ export default function EventList({
   }, [shopId, hideExpired]);
 
   const viewAllLinkVisible = showViewAllLink ?? !shopId;
+  const visibleEvents = enableBranchFilter && branchFilter.selectedId
+    ? events.filter((event) => event.branches?.some((branch) => branch.id === branchFilter.selectedId))
+    : events;
 
   if (loading) {
     return (
@@ -74,7 +89,7 @@ export default function EventList({
 
   if (!events.length && hideWhenEmpty) return null;
 
-  if (!events.length) {
+  if (!events.length && !enableBranchFilter) {
     return (
       <div className="p-0 max-w-5xl mx-auto mb-6">
         <div className="flex flex-row items-end justify-between mb-3">
@@ -106,8 +121,24 @@ export default function EventList({
         )}
       </div>
 
+      {enableBranchFilter && (
+        <BranchFilter
+          branches={memberBranches}
+          selectedId={branchFilter.selectedId}
+          selectionReady={branchFilter.ready}
+          onChange={branchFilter.onChange}
+        />
+      )}
+
+      {visibleEvents.length === 0 ? (
+        <div className="rounded-2xl border border-gray-100 bg-gray-50 p-4 text-center">
+          <p className="text-sm font-semibold text-gray-800">
+            {branchFilter.selectedId ? "ยังไม่มีกิจกรรมในสาขานี้" : "ยังไม่มีกิจกรรม"}
+          </p>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-1 md:grid-cols-1 auto-rows-fr">
-        {events.map((r) => {
+        {visibleEvents.map((r) => {
           const startDate = dateFromBangkokWallClock(r.startDate);
           const endDate = dateFromBangkokWallClock(r.endDate);
           const now = new Date();
@@ -156,15 +187,17 @@ export default function EventList({
 
               <Link
                 href={`/event/${r.id}`}
+                className="paseo-press block"
                 >
-                <div className="embla__slide__number_campaign bg-gray-100 border rounded-2xl transition flex items-stretch">
-                  <div className="w-40%">
+                <div className="embla__slide__number_campaign overflow-hidden bg-gray-100 border rounded-2xl flex items-stretch">
+                  <div className="w-40% relative overflow-hidden">
+                    <BranchBadge branches={r.branches} allBranches={memberBranches} />
                     <Image
                       src={r.imageUrl || "/main/no-image.png"}
                       alt={r.name}
                       width={300}
                       height={300}
-                      className="w-full h-full rounded-l-xl"
+                      className="paseo-press-image w-full h-full rounded-l-xl"
                       unoptimized
                       priority
                       placeholder="blur"
@@ -205,6 +238,7 @@ export default function EventList({
           );
         })}
       </div>
+      )}
     </div>
   );
 }

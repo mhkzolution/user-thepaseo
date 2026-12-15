@@ -1,0 +1,53 @@
+.card {
+  touch-action: manipulation;
+  transition:
+    transform 200ms ease-out,
+    box-shadow 200ms ease-out;
+}
+
+.card:focus-visible {
+  outline: 2px solid #86b82f;
+  outline-offset: 2px;
+}
+
+.image {
+  overflow: hidden;
+}
+
+.zoom {
+  transition: transform 250ms ease-out;
+}
+
+.card:active {
+  transform: scale(0.98);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .card:hover {
+    transform: translateY(-3px);
+    box-shadow:
+      0 8px 20px rgba(0, 0, 0, 0.08),
+      0 0 0 1px #a3cf42;
+  }
+
+  .card:hover .zoom {
+    transform: scale(1.04);
+  }
+
+  .card:active {
+    transform: scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .zoom {
+    transition: none;
+  }
+
+  .card:hover,
+  .card:active,
+  .card:hover .zoom {
+    transform: none;
+  }
+}

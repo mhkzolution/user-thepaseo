@@ -1,24 +1,32 @@
 'use client'
 
-import { useContext, useEffect, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Image from 'next/image';
 import Link from 'next/link';
 import React from 'react';
 import OTPInputSimple from "@/components/ui/input-otp"
 import { REGEXP_ONLY_DIGITS } from "input-otp"
-import { Badge } from "@/components/ui/badge";
-import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import BannerRegister from "@/components/BannerRegister/page"
 import HeaderMobile from '@/components/HeaderMobile/page';
 import { AuthContext } from "@/contexts/AuthContext";
 
-import SimpleSelect from '@/components/form/SimpleSelect'
+import ChoiceGroup from '@/components/form/ChoiceGroup'
 import BirthdaySelect from '@/components/form/BirthdaySelect'
 import FormField from '@/components/form/FormField'
-import ThaiAddressSelect from '@/components/address/ThaiAddressSelect'
+import PostalCodeAddress from '@/components/address/PostalCodeAddress'
+import BranchFilter from '@/components/branch/BranchFilter'
+import { nearestBranch } from '@/lib/nearest-branch'
+
+const fieldInputClass = "w-full py-4 px-4 border rounded-xl bg-white text-sm"
+const stepPrimaryClass =
+  "min-h-11 w-40% text-sm text-white px-2 pr-4 py-2 rounded-full flex flex-row gap-2 items-center justify-between bg-paseo shadow-sm transition-[box-shadow,filter] duration-200 ease-out hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-paseo-dark active:shadow-sm active:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none motion-reduce:transition-none"
+const stepSecondaryClass =
+  "min-h-11 w-40% text-sm text-white px-2 pl-4 py-2 rounded-full flex flex-row gap-2 items-center justify-between bg-paseo-dark shadow-sm transition-[box-shadow,filter] duration-200 ease-out hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-paseo-dark active:shadow-sm active:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none motion-reduce:transition-none"
+const modalButtonClass =
+  "shadow-sm transition-[box-shadow,filter] duration-200 ease-out hover:shadow-md active:brightness-95 disabled:cursor-not-allowed motion-reduce:transition-none"
 
 
 import { FaArrowLeft, FaArrowRight } from "react-icons/fa6";
@@ -33,6 +41,15 @@ interface Branch {
   id: string;
   name: string;
   type?: string;
+  imageUrl?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  isActive?: boolean;
+}
+
+function finiteCoord(value: unknown): number | null {
+  const coord = typeof value === "number" ? value : Number(value)
+  return Number.isFinite(coord) ? coord : null
 }
 
 const HIDDEN_BRANCH_IDS = new Set([
@@ -72,6 +89,10 @@ function normalizeBranchesPayload(payload: unknown): Branch[] {
       id: b.id,
       name: b.name,
       type: typeof b.type === "string" ? b.type : undefined,
+      imageUrl: typeof b.imageUrl === "string" ? b.imageUrl : null,
+      latitude: finiteCoord(b.latitude),
+      longitude: finiteCoord(b.longitude),
+      isActive: typeof b.isActive === "boolean" ? b.isActive : undefined,
     }));
 }
 
@@ -122,6 +143,9 @@ export default function RegisterPage() {
   const [otpLoading, setOtpLoading] = useState(false)
   const [checkingPhone, setCheckingPhone] = useState(false)
   const [addressErrors, setAddressErrors] = useState<{ province?: string; district?: string; subDistrict?: string }>({})
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null)
+  const [locating, setLocating] = useState(true)
+  const locationTask = useRef<Promise<{ lat: number; lng: number } | null> | null>(null)
 
   const [form, setForm] = useState<FormState>({
     firstName: '',
@@ -144,6 +168,47 @@ export default function RegisterPage() {
 
   const stepNames = ['ข้อมูลส่วนตัว', 'ที่อยู่', 'ข้อมูลเพิ่มเติม']
   const thaiPhoneRegex = /^0[689]\d{8}$/
+
+  useEffect(() => {
+    const task = new Promise<{ lat: number; lng: number } | null>((resolve) => {
+      if (typeof navigator === "undefined" || !navigator.geolocation) {
+        resolve(null)
+        return
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+        () => resolve(null),
+        { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
+      )
+    })
+    locationTask.current = task
+    setLocating(true)
+    task.then((next) => {
+      setCoords(next)
+      setLocating(false)
+    })
+  }, [])
+
+  const assignedBranch = useMemo(
+    () => (coords ? nearestBranch(coords.lat, coords.lng, branches) : null),
+    [coords, branches]
+  )
+  const selectableBranches = useMemo(
+    () =>
+      branches.filter(
+        (branch) => branch.isActive !== false && !branch.name.includes("บางนา")
+      ),
+    [branches]
+  )
+
+  useEffect(() => {
+    if (!assignedBranch) return
+    setForm((prev) =>
+      prev.branchId === assignedBranch.id
+        ? prev
+        : { ...prev, branchId: assignedBranch.id }
+    )
+  }, [assignedBranch])
 
   const checkPhoneDuplicated = async (phone: string) => {
     const check = await fetch(`${API_URL}/auth/register/check-phone`, {
@@ -315,6 +380,16 @@ export default function RegisterPage() {
       return
     }
 
+    const resolvedCoords = coords ?? (await locationTask.current)
+    const nearest = resolvedCoords
+      ? nearestBranch(resolvedCoords.lat, resolvedCoords.lng, branches)
+      : null
+    const branchId = nearest?.id || form.branchId
+    if (!nearest && !selectableBranches.some((branch) => branch.id === branchId)) {
+      setError("กรุณาเลือกสาขา")
+      return
+    }
+
     if (!form.interests.length) {
       setError('กรุณาเลือกความสนใจอย่างน้อยหนึ่งอย่าง');
       return;
@@ -325,7 +400,7 @@ export default function RegisterPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: "include", // สำคัญมาก
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, branchId }),
       });
 
       const data = await res.json();
@@ -381,25 +456,25 @@ export default function RegisterPage() {
           <BannerRegister />
         </div>
 
-        <div className="w-full h-full py-8 md:px-10 px-4 pb-10 m-0 rounded-t-3xl bg-white shadow z-50 md:relative">
-          <div className="flex justify-center items-center gap-4 mb-5">
+        <div className="relative z-50 m-0 w-full rounded-xl bg-white px-4 pt-4 pb-safe-clear-action shadow md:relative md:mb-20 md:p-10">
+          <div className="mb-2 flex items-center justify-center gap-4">
             <Image
               src="/logo-paseo-register.png"
-              width={54}
-              height={54}
+              width={46}
+              height={46}
               unoptimized
               priority
               alt="ThePaseo"
             />
-            <h2 className="text-xl font-semibold text-center">สมัครสมาชิก</h2>
+            <h2 className="text-center text-xl font-semibold">สมัครสมาชิก</h2>
           </div>
 
-          {/* Step Indicator */}
-          <div className="flex justify-center items-center mb-8">
+          <div className="mb-4 flex items-start justify-center">
             {stepNames.map((name, index) => (
-              <div key={index} className="flex flex-col flex-auto items-center">
+              <div key={index} className="flex min-w-0 flex-1 flex-col items-center">
                 <div
-                  className={`flex items-center justify-center w-10 h-10 rounded-full transition-all duration-300
+                  aria-current={step === index + 1 ? "step" : undefined}
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-all duration-300
                     ${step > index + 1 ? 'text-white' : ''}
                     ${step === index + 1 ? 'text-white font-bold' : ''}
                     ${step < index + 1 ? 'text-gray-600' : ''}`}
@@ -410,19 +485,16 @@ export default function RegisterPage() {
                   }
                 >
                   {step > index + 1 ? (
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden>
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                     </svg>
                   ) : (
                     index + 1
                   )}
                 </div>
-                <div className={`text-sm font-medium ${step === index + 1 ? 'text-black-600' : 'text-gray-500'}`}>
+                <div className={`mt-1 px-0.5 text-center text-xs font-medium leading-tight ${step === index + 1 ? 'text-black' : 'text-gray-500'}`}>
                   {name}
                 </div>
-                {index < stepNames.length - 1 && (
-                  <div className={`ml-3 flex-1 h-1 rounded-full ${step > index + 1 ? 'bg-color-paseo' : 'bg-gray-300'}`}></div>
-                )}
               </div>
             ))}
           </div>
@@ -430,14 +502,14 @@ export default function RegisterPage() {
           <form onSubmit={handleSubmit}>
             {/* Step 1 */}
             {step === 1 && (
-              <div className="flex flex-col gap-0">
+              <div className="flex flex-col gap-0 pb-16">
                 <div className='flex flex-row gap-2'>
                   <FormField label="ชื่อ" required>
                     <Input
                       type="text"
-                      placeholder="ชื่อ"
+                      placeholder="ชื่อของคุณ *"
                       name="firstName"
-                      className="w-full py-4 px-4 border rounded-xl bg-white focus:outline-none focus:ring focus:ring-paseo text-sm"
+                      className={fieldInputClass}
                       onChange={handleChange}
                       value={form.firstName}
                       required
@@ -446,9 +518,9 @@ export default function RegisterPage() {
                   <FormField label="นามสกุล" required>
                     <Input
                       type="text"
-                      placeholder="นามสกุล"
+                      placeholder="นามสกุลของคุณ *"
                       name="lastName"
-                      className="w-full py-4 px-4 border rounded-xl bg-white focus:outline-none focus:ring focus:ring-paseo text-sm"
+                      className={fieldInputClass}
                       onChange={handleChange}
                       value={form.lastName}
                       required
@@ -458,6 +530,7 @@ export default function RegisterPage() {
 
                 <FormField label="วันเกิด" required>
                   <BirthdaySelect
+                    roundedClassName="rounded-xl"
                     value={form.dateOfBirth}
                     onChange={(dateOfBirth) =>
                       setForm((prev) => ({ ...prev, dateOfBirth }))
@@ -466,10 +539,10 @@ export default function RegisterPage() {
                 </FormField>
 
                 <FormField label="เพศ" required>
-                  <SimpleSelect
+                  <ChoiceGroup
+                    label="เพศ"
                     value={form.gender}
-                    placeholder="เลือกเพศ"
-                    onChange={(v) => setForm({ ...form, gender: v })}
+                    onChange={(value) => setForm({ ...form, gender: value })}
                     options={[
                       { value: 'MALE', label: 'ชาย' },
                       { value: 'FEMALE', label: 'หญิง' },
@@ -481,9 +554,10 @@ export default function RegisterPage() {
                 <FormField label="เบอร์โทรศัพท์" required>
                   <Input
                     type="tel"
+                    inputMode="numeric"
                     placeholder="เบอร์โทรศัพท์ (เช่น 0812345678)"
                     name="phone"
-                    className="w-full py-4 px-4 border rounded-xl bg-white focus:outline-none focus:ring focus:ring-paseo text-sm"
+                    className={fieldInputClass}
                     onChange={handleChange}
                     onBlur={async () => {
                       if (!thaiPhoneRegex.test(form.phone)) return
@@ -498,41 +572,39 @@ export default function RegisterPage() {
                     value={form.phone}
                     required
                   />
+                  {error &&
+                    (error.includes("เบอร์โทร") ||
+                      error.includes("เบอร์นี้") ||
+                      error.includes("บัญชีอื่น")) && (
+                      <p className="text-red-500 text-sm">{error}</p>
+                    )}
+                  {!error && checkingPhone && (
+                    <p className="text-gray-500 text-sm">กำลังตรวจสอบเบอร์โทร...</p>
+                  )}
                 </FormField>
-                {error && error.includes("เบอร์โทร") && <p className="text-red-500 text-sm">{error}</p>}
-                {!error && checkingPhone && (
-                  <p className="text-gray-500 text-sm">กำลังตรวจสอบเบอร์โทร...</p>
-                )}
 
                 <FormField label="อีเมล" required>
                   <Input
                     type="email"
-                    placeholder="อีเมล"
+                    placeholder="อีเมล *"
                     name="email"
-                    className="w-full py-4 px-4 border rounded-xl bg-white focus:outline-none focus:ring focus:ring-paseo text-sm"
+                    className={fieldInputClass}
                     onChange={handleChange}
                     value={form.email}
                     required
                   />
                 </FormField>
-                
-                <FormField label="สาขาที่สมัคร" required>
-                  <SimpleSelect
-                    value={form.branchId}
-                    placeholder="เลือกสาขา"
-                    onChange={(v) => setForm({ ...form, branchId: v })}
-                    options={branches.map((b) => ({
-                      value: b.id,
-                      label: b.name,
-                    }))}
-                  />
-                </FormField>
-                
+              </div>
+            )}
+
+            {/* Step 2 */}
+            {step === 2 && (
+              <div className="flex flex-col gap-0 pb-20">
                 <FormField label="อาชีพ" required>
-                  <SimpleSelect
+                  <ChoiceGroup
+                    label="อาชีพ"
                     value={form.occupation}
-                    placeholder="เลือกอาชีพ"
-                    onChange={(v) => setForm({ ...form, occupation: v })}
+                    onChange={(value) => setForm({ ...form, occupation: value })}
                     options={[
                       { value: 'STUDENT', label: 'นักศึกษา' },
                       { value: 'PRIVATE_EMPLOYEE', label: 'พนักงานเอกชน' },
@@ -544,98 +616,121 @@ export default function RegisterPage() {
                     ]}
                   />
                 </FormField>
-              </div>
-            )}
 
-            {/* Step 2 */}
-            {step === 2 && (
-              <div className="flex flex-col gap-0">
-                <FormField label="ประเภทที่อยู่" required>
-                  <SimpleSelect
-                    value={form.residenceType}
-                    placeholder="เลือกประเภทที่อยู่"
-                    onChange={(v) => setForm({ ...form, residenceType: v })}
-                    options={[
-                      { value: 'TOWNHOUSE', label: 'ทาวน์เฮาส์' },
-                      { value: 'CONDO', label: 'คอนโด' },
-                      { value: 'SINGLE_HOUSE', label: 'บ้านเดี่ยว' },
-                    ]}
-                  />
-                </FormField>
-                
-                <FormField label="ที่อยู่">
+                <FormField label="ที่อยู่ (ไม่บังคับ)">
                   <Input
                     name="address"
                     placeholder="ที่อยู่"
-                    className="w-full py-4 px-4 mb-2 border rounded-xl bg-white focus:outline-none focus:ring focus:ring-paseo text-sm"
+                    className={`${fieldInputClass} mb-2`}
                     onChange={handleChange}
                     value={form.address}
                   />
                 </FormField>
-                  <ThaiAddressSelect
-                    required
-                    errors={addressErrors}
-                    value={{
-                      province: form.province,
-                      district: form.district,
-                      subDistrict: form.subDistrict,
-                      postalCode: form.postalCode,
-                    }}
-                    onChange={(addr) => {
-                      setForm((f) => ({ ...f, ...addr }))
-                      setAddressErrors(prev => {
-                        const next = { ...prev }
-                        if (addr.province !== undefined) delete next.province
-                        if (addr.district !== undefined) delete next.district
-                        if (addr.subDistrict !== undefined) delete next.subDistrict
-                        return next
-                      })
-                    }}
-                  />
+                <PostalCodeAddress
+                  inputClassName={fieldInputClass}
+                  value={{
+                    province: form.province,
+                    district: form.district,
+                    subDistrict: form.subDistrict,
+                    postalCode: form.postalCode,
+                  }}
+                  onChange={(addr) => {
+                    setForm((f) => ({
+                      ...f,
+                      province: addr.province || "",
+                      district: addr.district || "",
+                      subDistrict: addr.subDistrict || "",
+                      postalCode: addr.postalCode || "",
+                    }))
+                    setAddressErrors((prev) => {
+                      const next = { ...prev }
+                      if (addr.province) delete next.province
+                      if (addr.district) delete next.district
+                      if (addr.subDistrict) delete next.subDistrict
+                      return next
+                    })
+                  }}
+                />
+                {addressErrors.province && (
+                  <p className="pl-2 text-xs text-red-500">{addressErrors.province}</p>
+                )}
+                {addressErrors.district && (
+                  <p className="pl-2 text-xs text-red-500">{addressErrors.district}</p>
+                )}
+                {addressErrors.subDistrict && (
+                  <p className="pl-2 text-xs text-red-500">{addressErrors.subDistrict}</p>
+                )}
               </div>
             )}
 
             {/* Step 3 */}
             {step === 3 && (
-              <>
-                <input
+              <div className="flex flex-col gap-4 pb-10">
+                {locating && (
+                  <p className="text-sm text-gray-600">กำลังหาสาขาที่ใกล้คุณ...</p>
+                )}
+                {!locating && assignedBranch && (
+                  <p className="text-sm text-gray-800">
+                    สาขาที่ใกล้คุณ: {assignedBranch.name}
+                  </p>
+                )}
+                {!locating && !assignedBranch && (
+                  <FormField label="สาขา" required>
+                    <div className="w-full min-w-0">
+                      <BranchFilter
+                        includeAll={false}
+                        branches={selectableBranches}
+                        selectedId={form.branchId || null}
+                        onChange={(branchId) =>
+                          setForm({ ...form, branchId: branchId || "" })
+                        }
+                      />
+                    </div>
+                  </FormField>
+                )}
+                <Input
                   name="referralCode"
                   type="text"
                   placeholder="รหัสผู้แนะนำ (ถ้ามี)"
                   value={form.referralCode}
                   onChange={handleChange}
-                  className="bg-gray-50 p-2 rounded-full w-full focus:outline-none focus:ring-2 focus:ring-paseo px-4"
+                  className="rounded-xl"
                 />
-                <p className="font-semibold mb-2 mt-4">ความสนใจ</p>
-                <div className="flex flex-wrap gap-2">
-                  {interests.map((i) => {
-                    const selected = form.interests.includes(i.id);
-                    return (
-                      <Badge
-                        key={i.id}
-                        onClick={() => toggleInterest(i.id)}
-                        className={cn("cursor-pointer rounded-full px-3 py-1 text-xs transition",
-                          selected
-                            ? "bg-paseo text-white"
-                            : "bg-gray-100 text-gray-700 hover:bg-gray-200")}
-                      >
-                        {i.name}
-                      </Badge>
-                    );
-                  })}
-                </div>
-              </>
+                <FormField label="ความสนใจ" required>
+                  <div className="flex flex-wrap gap-2" role="group" aria-label="ความสนใจ">
+                    {interests.map((interest) => {
+                      const selected = form.interests.includes(interest.id)
+                      return (
+                        <button
+                          key={interest.id}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => toggleInterest(interest.id)}
+                          className={`rounded-xl border px-3 py-2 text-xs transition ${
+                            selected
+                              ? "border-paseo bg-paseo text-white"
+                              : "border-gray-200 bg-white text-gray-700"
+                          }`}
+                        >
+                          {interest.name}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </FormField>
+                {error && <p className="mt-4 text-center text-sm text-red-500">{error}</p>}
+              </div>
             )}
 
-            <div className="md:relative fixed bottom-0 left-0 px-4 py-2 w-full flex justify-between items-center bg-white/60 backdrop-blur-lg rounded-t-xl shadow-lg md:shadow-none border md:border-none md:mt-4">
+            <div className="pb-safe-action fixed bottom-0 left-0 z-40 flex w-full items-center justify-between rounded-t-xl border bg-white/60 px-4 pt-2 shadow-lg backdrop-blur-lg md:relative md:z-auto md:mt-4 md:border-none md:bg-transparent md:px-0 md:py-0 md:shadow-none">
               {step > 1 ? (
                 <button
                   type="button"
                   onClick={handlePrevStep}
-                  className="w-40% text-sm text-white px-2 pl-4 py-2 rounded-full flex flex-row gap-2 items-center justify-between shadow bg-paseo-dark shadow"
+                  className={stepSecondaryClass}
                 >
                 ย้อนกลับ
-                <FaArrowLeft color="#000" className="bg-white rounded-full p-1" size={24} />
+                <FaArrowLeft color="#000" className="bg-white rounded-full p-1" size={24} aria-hidden />
                 </button>
               ) : <div className="invisible"></div>}
 
@@ -643,17 +738,17 @@ export default function RegisterPage() {
                 <button
                   type="button"
                   onClick={handleNextStep}
-                  className="w-40% text-sm text-white px-2 pr-4 py-2 rounded-full flex flex-row gap-2 items-center justify-between shadow bg-paseo shadow"
+                  className={stepPrimaryClass}
                 >
-                  <FaArrowRight color="#000" className="bg-white rounded-full p-1" size={24} />
+                  <FaArrowRight color="#000" className="bg-white rounded-full p-1" size={24} aria-hidden />
                   ถัดไป
                 </button>
               ) : (
                 <button
                   type="submit"
-                  className="w-40% text-sm text-white px-2 pr-4 py-2 rounded-full flex flex-row gap-2 items-center justify-between shadow bg-paseo shadow"
+                  className={stepPrimaryClass}
                 >
-                <FaUser color="#000" className="bg-white rounded-full p-1" size={24} />
+                <FaUser color="#000" className="bg-white rounded-full p-1" size={24} aria-hidden />
                   สมัครสมาชิก
                 </button>
               )}
@@ -662,7 +757,7 @@ export default function RegisterPage() {
 
           {showOtpModal && (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs overlay p-4"
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-xs overlay p-4"
           >
             <div className="bg-white rounded-2xl p-6 w-full max-w-sm">
               <h3 className="text-lg font-semibold text-center mb-2">
@@ -690,8 +785,9 @@ export default function RegisterPage() {
 
               <div className="flex gap-2 mt-4">
                 <Button
+                  type="button"
                   variant="outline"
-                  className="w-1/2 bg-gray-100"
+                  className={`w-1/2 bg-gray-100 ${modalButtonClass}`}
                   onClick={() => {
                     setShowOtpModal(false)
                     setOtp("")
@@ -701,7 +797,8 @@ export default function RegisterPage() {
                 </Button>
 
                 <Button
-                  className="w-1/2 bg-paseo"
+                  type="button"
+                  className={`w-1/2 bg-paseo ${modalButtonClass}`}
                   disabled={otpLoading}
                   onClick={async () => {
                     setOtpLoading(true)
@@ -738,9 +835,9 @@ export default function RegisterPage() {
           </div>
         )}
 
-          <div className="text-center mt-4 mb-10">
+          <div className="mb-4 mt-4 text-center md:mb-0">
             มีบัญชีอยู่แล้ว?{' '}
-            <Link href="/auth/login" className="font-bold text-paseo">เข้าสู่ระบบ</Link>
+            <Link href="/auth/login" className="rounded-sm font-bold text-paseo focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-paseo-dark">เข้าสู่ระบบ</Link>
           </div>
         </div>
     </div>

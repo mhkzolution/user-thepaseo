@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { useParams } from "next/navigation";
 import { useContext } from "react";
 import { AuthContext } from "@/contexts/AuthContext";
@@ -8,15 +8,17 @@ import { fetchWithAuth } from "@/lib/fetchWithAuth";
 import Image from "next/image";
 import { CiCalendar } from "react-icons/ci";
 import { CiBitcoin } from "react-icons/ci";
-import { IoMdMore } from "react-icons/io";
 import Loading from "@/components/loading";
 import UserProfile from "@/components/UserProfile/page";
 import ShareButton from "@/components/ShareButton/page";
 import FavoriteButton from "@/components/FavoriteButton/page";
-import html2canvas from "html2canvas";
 import HeaderMobile from '@/components/HeaderMobile/page';
 import UseCouponModal from "@/components/coupon/UseCouponModal";
 import { dateFromBangkokWallClock } from "@/lib/bangkokDate";
+import { resolveCouponCta } from "@/lib/couponCta";
+import BranchBadge, { BranchLine, branchSummary } from "@/components/branch/BranchBadge";
+import { useMemberBranches } from "@/lib/useMemberBranches";
+import type { BranchRef } from "@/lib/branch-badge";
 
 type Coupon = {
   id: string;
@@ -42,6 +44,13 @@ type Coupon = {
   startDate: string;
   endDate: string;
   locationLabel: string;
+  branches?: BranchRef[];
+  redemptionStatus?: string | null;
+  redemptionMessage?: string | null;
+  userRedeemedCount?: number;
+  userRemainingQuota?: number | null;
+  totalRemaining?: number | null;
+  todayRemaining?: number | null;
 };
 
 export default function CouponSinglePage() {
@@ -58,8 +67,9 @@ export default function CouponSinglePage() {
 
   const [showUseModal, setShowUseModal] = useState(false);
   const [userCouponId, setUserCouponId] = useState<string | null>(null);
+  const [claimedRedeemCode, setClaimedRedeemCode] = useState<string | null>(null);
 
-  const captureRef = useRef<HTMLDivElement>(null);
+  const memberBranches = useMemberBranches();
 
   const sanitizePublicUrl = (value?: string | null) => {
     if (!value || typeof value !== "string") return null;
@@ -88,9 +98,9 @@ export default function CouponSinglePage() {
   }, []);
 
   // ✅ ดึงข้อมูลคูปอง
-  const fetchCoupon = useCallback(async () => {
+  const fetchCoupon = useCallback(async (options?: { silent?: boolean }) => {
     if (!id) return;
-    setLoading(true);
+    if (!options?.silent) setLoading(true);
     try {
       const res = await fetchWithAuth(`${API_URL}/coupon/${id}`, { cache: "no-store" });
       if (!res.ok) throw new Error("ไม่พบคูปองนี้");
@@ -141,11 +151,15 @@ const handleClaim = async () => {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "ไม่สามารถรับคูปองได้");
 
-    // ✅ เปิด modal แบบเต็มพร้อมข้อมูลคูปอง
-    setUserCouponId(data.userCoupon?.id);
+    const issuedCode =
+      typeof data.userCoupon?.redeemCode === "string"
+        ? data.userCoupon.redeemCode
+        : null
+    setUserCouponId(data.userCoupon?.id ?? null);
+    setClaimedRedeemCode(issuedCode);
     setShowUseModal(true);
 
-    await Promise.all([fetchCoupon(), fetchBalance()]);
+    await Promise.all([fetchCoupon({ silent: true }), fetchBalance()]);
   } catch (err: any) {
     setError(err.message || "เกิดข้อผิดพลาด");
   } finally {
@@ -242,58 +256,32 @@ const handleClaim = async () => {
     }).format(date);
   };
 
-  const handleCapture = async () => {
-    if (!captureRef.current) return;
-
-    // ซ่อน element ที่ไม่ต้อง capture
-    const hiddenEls = captureRef.current.querySelectorAll(".hidden-capture");
-    hiddenEls.forEach((el) => (el as HTMLElement).style.display = "none");
-
-    // แคปหน้าจอ
-    const canvas = await html2canvas(captureRef.current, { scale: 2 });
-    const dataUrl = canvas.toDataURL("image/png");
-
-    // โหลดเป็นไฟล์ PNG
-    const link = document.createElement("a");
-    link.href = dataUrl;
-    link.download = `${coupon.name}-capture.png`;
-    link.click();
-
-    // คืนค่า element ให้กลับมาแสดง
-    hiddenEls.forEach((el) => (el as HTMLElement).style.display = "");
-  };
-
   // ✅ แสดงปุ่มตามสถานะ
   const renderButton = () => {
-    let disabled = false;
-    let message = "";
-    let showAction = true;
-
-    if (!hasValidSchedule) {
-      disabled = true;
-      message = "คูปองยังไม่ได้กำหนดช่วงเวลาแจก";
-      showAction = false;
-    } else if (isNotStartedYet) {
-      disabled = true;
-      message = "คูปองนี้ยังไม่เริ่มแจก";
-    } else if (isEnded) {
-      disabled = true;
-      message = "คูปองหมดอายุแล้ว";
-      showAction = false;
-    } else if (coupon.isFull) {
-      disabled = true;
-      message = "คูปองหมดแล้ว";
-      showAction = false;
-    } else if (coupon.pointCost > pointBalance) {
-      disabled = true;
-      message = `พอยท์ไม่เพียงพอ`;
-    } else if (coupon.maxPerUser && coupon.receivedCount >= coupon.maxPerUser) {
-      disabled = true;
-      message = `คุณรับครบแล้ว (${coupon.receivedCount}/${coupon.maxPerUser})`;
-    } else if (coupon.eligibilityReason) {
-      disabled = true;
-      message = coupon.eligibilityReason;
-    }
+    const cta = coupon.redemptionStatus
+      ? resolveCouponCta(coupon)
+      : resolveCouponCta(
+          {
+            redemptionStatus: !hasValidSchedule
+              ? "COUPON_INACTIVE"
+              : isNotStartedYet
+              ? "COUPON_NOT_STARTED"
+              : isEnded
+              ? "COUPON_EXPIRED"
+              : coupon.isFull
+              ? "TOTAL_QUOTA_FULL"
+              : coupon.pointCost > pointBalance
+              ? "INSUFFICIENT_POINTS"
+              : coupon.maxPerUser && coupon.receivedCount >= coupon.maxPerUser
+              ? "USER_LIMIT_REACHED"
+              : coupon.eligibilityReason
+              ? "NOT_ELIGIBLE"
+              : "OK",
+            redemptionMessage: coupon.eligibilityReason || undefined,
+          }
+        );
+    const disabled = cta.disabled;
+    const showAction = !cta.hidden;
 
     return (
       <div className="flex flex-row justify-between items-center gap-2">
@@ -310,9 +298,9 @@ const handleClaim = async () => {
             พอยท์ของคุณ : <b>{pointBalance}</b> พอยท์
           </p>
 
-          {message && (
-            <span className="text-xs text-red-500">{message}</span>
-          )}
+          {error && error !== cta.label ? (
+            <span className="text-xs text-red-500">{error}</span>
+          ) : null}
         </div>
 
         {/* BUTTON */}
@@ -320,12 +308,12 @@ const handleClaim = async () => {
           <button
             onClick={() => setShowConfirmModal(true)}
             disabled={disabled || joining}
-            className={`md:py-2 py-1 md:px-6 px-5 rounded-full ${
+            className={`md:py-2 py-2 md:px-6 px-5 rounded-full ${
               disabled ? "bg-gray-300" : "bg-paseo"
             }`}
           >
-            <span className="md:text-sm text-xs font-bold text-white">
-              {joining ? "กำลังรับคูปอง..." : "รับคูปองนี้"}
+            <span className={`md:text-sm text-xs font-bold ${disabled ? "text-gray-600" : "text-white"}`}>
+              {joining ? "กำลังแลกคูปอง..." : cta.label}
             </span>
           </button>
         )}
@@ -333,28 +321,34 @@ const handleClaim = async () => {
     );
   };
 
+  const pickupBranch = branchSummary(coupon.branches, memberBranches)
+  const locationIsBranch = Boolean(coupon.locationLabel?.trim().startsWith("สาขา"))
+  const showPickupLocation = Boolean(coupon.locationLabel) && !(locationIsBranch && pickupBranch)
+
   return (
       <div className="md:pt-10 pt-16">
         <HeaderMobile />
 
         <div
-          ref={captureRef}
-          className="capture relative max-w-2xl mx-auto md:pt-10 md:pb-0 pb-40 md:mb-10 pt-8 md:mt-6 mt-0 bg-white rounded-3xl flex flex-col md:gap-6 gap-4"
+          className="page-enter relative max-w-2xl mx-auto md:pt-10 md:pb-0 pb-safe-clear-action md:mb-10 pt-8 md:mt-6 mt-0 bg-white rounded-3xl flex flex-col md:gap-6 gap-4"
         >
   
           <div className="px-6 md:px-10">
             {displayImageUrl && (
-              <Image
-                width={600}
-                height={600}
-                src={displayImageUrl}
-                alt={coupon.name}
-                className="w-full h-full object-cover rounded-xl"
-                unoptimized
-                priority
-                placeholder="blur"
-                blurDataURL="/blur-placeholder.jpg"
-              />
+              <div className="relative">
+                <BranchBadge branches={coupon.branches} allBranches={memberBranches} />
+                <Image
+                  width={600}
+                  height={600}
+                  src={displayImageUrl}
+                  alt={coupon.name}
+                  className="w-full h-full object-cover rounded-xl"
+                  unoptimized
+                  priority
+                  placeholder="blur"
+                  blurDataURL="/blur-placeholder.jpg"
+                />
+              </div>
             )}
 
             <div className="w-full flex flex-row justify-end px-4 py-2 items-center gap-4">
@@ -369,12 +363,6 @@ const handleClaim = async () => {
                 title={coupon?.name || "Event"}
                 linkShare={displayShareUrl ?? undefined}
               />
-
-              <button
-                onClick={handleCapture}
-              >
-                <IoMdMore size={24} />
-              </button>
             </div>
           </div>
 
@@ -438,6 +426,7 @@ const handleClaim = async () => {
                     พอยท์ของคุณ : {pointBalance} พอยท์
                   </p>
                 </div>
+                <BranchLine branches={coupon.branches} allBranches={memberBranches} />
                 
               </div>
   
@@ -445,37 +434,44 @@ const handleClaim = async () => {
             
           </div>
 
-          <div className="px-6 md:px-10">
-            <div className="flex flex-col justify-between align-start gap-4">
+          <div className="px-6 md:px-10 min-w-0">
+            <div className="flex flex-col justify-between items-start gap-4 min-w-0 w-full">
               {coupon.description && (
-                <div className="mb-4">
+                <div className="mb-4 min-w-0 w-full overflow-hidden">
                   <span className="text-base font-bold">รายละเอียด</span>
                   <div
-                    className="text-sm prose text-gray-700"
+                  className="text-sm prose max-w-none text-gray-700 break-words [overflow-wrap:anywhere] [&_*]:max-w-full [&_*]:break-words [&_*]:whitespace-normal [&_img]:h-auto"
                     dangerouslySetInnerHTML={{ __html: coupon.description }}
                   />
                 </div>
               )}
 
               {coupon.terms && (
-                <div className="mb-4">
+                <div className="mb-4 min-w-0 w-full overflow-hidden">
                   <span className="text-base font-bold">เงื่อนไข</span>
                   <div
-                    className="text-sm prose text-gray-700"
-                    dangerouslySetInnerHTML={{ __html: coupon.terms }}
-                  />
+                    className="text-sm prose max-w-none text-gray-700 break-words [overflow-wrap:anywhere] [&_*]:max-w-full [&_*]:break-words [&_*]:whitespace-normal [&_img]:h-auto"
+                      dangerouslySetInnerHTML={{ __html: coupon.terms }}
+                    />
                 </div>
               )}
 
-              {coupon.locationLabel && 
-                <div className="mb-4">
+              {(showPickupLocation || pickupBranch) && (
+                <div className="mb-4 min-w-0 w-full overflow-hidden">
                   <span className="text-base font-bold">จุดแลกรับของราลวัล</span>
-                  <p className="text-sm text-gray-700">{coupon.locationLabel}</p>
+                  {showPickupLocation && (
+                    <p className="text-sm text-gray-700">{coupon.locationLabel}</p>
+                  )}
+                  {pickupBranch && (
+                    <p className="text-sm text-gray-700">
+                      สาขา: {pickupBranch}
+                    </p>
+                  )}
                 </div>
-              }
+              )}
 
               {coupon.eligibilityLabel && (
-                <div className="mb-4">
+                <div className="mb-4 min-w-0 w-full overflow-hidden">
                   <span className="text-base font-bold">เงื่อนไขผู้มีสิทธิ์</span>
                   <p className="text-sm text-gray-700">{coupon.eligibilityLabel}</p>
                 </div>
@@ -485,14 +481,14 @@ const handleClaim = async () => {
           </div>
 
         {/* ✅ ปุ่มรับคูปอง */}
-        <div className="md:relative md:bottom-0 md:border-0 md:rounded-xl fixed bottom-12 max-w-2xl mx-auto bg-white w-full p-2 pb-6 md:p-8 border">
+        <div className="fixed bottom-0 z-[60] mx-auto w-full max-w-2xl border bg-white p-2 pb-safe-action md:relative md:z-auto md:rounded-xl md:border-0 md:p-8">
           {renderButton()}
         </div>
 
         {/* ✅ Modal ยืนยันการรับ */}
         {showConfirmModal && (
           <div
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
+              className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40"
               style={{ backdropFilter: "blur(2px)" }}
             >
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-2">
@@ -526,6 +522,7 @@ const handleClaim = async () => {
           show={showUseModal}
           onClose={() => setShowUseModal(false)}
           userCouponId={userCouponId}
+          initialRedeemCode={claimedRedeemCode}
         />
 
 

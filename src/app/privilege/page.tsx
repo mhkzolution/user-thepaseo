@@ -23,7 +23,9 @@ export default function PrivilegePage() {
     if (authLoading) return
 
     const goLogin = () => {
-      router.replace(`/auth/login?next=${encodeURIComponent("/privilege")}`)
+      const next =
+        window.location.pathname + window.location.search
+      router.replace(`/auth/login?next=${encodeURIComponent(next || "/privilege")}`)
     }
 
     const token =

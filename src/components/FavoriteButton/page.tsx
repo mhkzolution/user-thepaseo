@@ -6,9 +6,10 @@ import { useFavorite } from "@/contexts/FavoriteContext";
 type Props = {
   targetId: string;
   targetType: string;
+  className?: string;
 };
 
-export default function FavoriteButton({ targetId, targetType }: Props) {
+export default function FavoriteButton({ targetId, targetType, className }: Props) {
   const { isFavorite, toggleFavorite } = useFavorite();
 
   const fav = isFavorite(targetId, targetType);
@@ -21,7 +22,7 @@ export default function FavoriteButton({ targetId, targetType }: Props) {
   return (
     <button
       onClick={handleClick}
-      className="text-2xl"
+      className={className ?? "text-2xl"}
       aria-label={fav ? "Unfavorite" : "Favorite"}
     >
       {fav ? (

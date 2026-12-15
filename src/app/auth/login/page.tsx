@@ -1,16 +1,16 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useContext } from "react";
 import { AuthContext } from "@/contexts/AuthContext";
 import Image from 'next/image';
-import { FaLine } from "react-icons/fa6";
+import { FaLine, FaMobileScreen } from "react-icons/fa6";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import Link from 'next/link';
 import OTPInputSimple from "@/components/ui/input-otp"
-import { Button } from "@/components/ui/button"
 import BannerLogin from "@/components/BannerLogin/page"
 import Loading from '@/components/loading';
+import { beginLiffLogin, clearMemberSession, consumeAuthDestination, loginPageShouldInitLiff, probeMemberSession, resolveAuthDestination, sessionResumeAction } from "@/lib/auth-destination"
 
 import { ArrowLeft } from "lucide-react"
 
@@ -19,6 +19,9 @@ type BrowserPlugin = {
 };
 
 const Browser = registerPlugin<BrowserPlugin>("Browser");
+
+const authActionClass =
+  "w-full min-h-11 text-white p-2 rounded-full flex justify-center items-center gap-3 bg-paseo shadow-sm transition-[box-shadow,filter] duration-200 ease-out hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-paseo-dark active:shadow-sm active:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none motion-reduce:transition-none"
 
 function formatThaiPhone(phone: string) {
   const cleaned = phone.replace(/\D/g, "").slice(0, 10)
@@ -42,27 +45,72 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false)
   const [countdown, setCountdown] = useState(0)
   const [token, setToken] = useState<string | null>(null)
+  const [sessionChecked, setSessionChecked] = useState(false)
+  const liffReadyRef = useRef(false)
+
+  const currentDestination = () =>
+    resolveAuthDestination({
+      search: window.location.search,
+      pathname: window.location.pathname,
+      storage: localStorage,
+      liffReady: liffReadyRef.current,
+    })
 
   const handleLineLogin = async () => {
-    const lineStartUrl = `${API_URL}/auth/line/start`;
+    const dest = currentDestination()
+    if (dest !== "/") beginLiffLogin(localStorage, dest)
+    const lineStartUrl = new URL(`${API_URL}/auth/line/start`)
+    if (dest !== "/") lineStartUrl.searchParams.set("redirect", dest)
 
     // Android/iOS Capacitor WebView cannot open intent:// URLs directly.
     // Use native Browser plugin to run OAuth outside the WebView.
     if (Capacitor.isNativePlatform()) {
-      await Browser.open({ url: lineStartUrl });
+      await Browser.open({ url: lineStartUrl.toString() });
       return;
     }
 
-    window.location.href = lineStartUrl;
+    window.location.href = lineStartUrl.toString();
   }
 
 useEffect(() => {
-  import("@/lib/liff-client").then((module) => {
-    module.initLiff().catch((err) => {
-      console.log("LIFF Init Failed:", err);
-    });
+  let cancelled = false
+  import("@/lib/liff-client").then(async (module) => {
+    const shouldInit = loginPageShouldInitLiff(window.location.search)
+    const ready = shouldInit ? await module.initLiff() : false
+    if (cancelled) return
+    liffReadyRef.current = ready
+    const dest = currentDestination()
+    const storedToken = localStorage.getItem("token")
+    const meStatus = storedToken
+      ? await probeMemberSession(API_URL, storedToken)
+      : null
+    if (cancelled) return
+
+    const action = sessionResumeAction({
+      hasToken: Boolean(storedToken),
+      meStatus,
+    })
+
+    if (action === "resume" && dest !== "/") {
+      consumeAuthDestination(localStorage)
+      window.location.replace(dest)
+      return
+    }
+
+    if (action === "clear") {
+      clearMemberSession(localStorage)
+      await refreshUser()
+    }
+
+    if (!cancelled) setSessionChecked(true)
+  }).catch((err) => {
+    console.log("LIFF Init Failed:", err);
+    if (!cancelled) setSessionChecked(true)
   });
-}, []);
+  return () => {
+    cancelled = true
+  }
+}, [API_URL, refreshUser]);
 
   // ฟังก์ชันเดิมสำหรับตรวจสอบเบอร์และรหัสผ่าน
   const handleCheckCredentials = async () => {
@@ -156,12 +204,8 @@ useEffect(() => {
 
     localStorage.setItem("token", data.token)
     await refreshUser()
-    const params = new URLSearchParams(window.location.search)
-    const next = params.get("next")?.trim() ?? ""
-    const dest =
-      next.startsWith("/") && !next.startsWith("//") && !next.includes(":")
-        ? next
-        : "/"
+    const dest = currentDestination()
+    consumeAuthDestination(localStorage)
     // full navigation — หลีกเลี่ยง RSC soft-nav ที่อาจโดน cache / redirect ค้าง
     window.location.assign(dest)
   }
@@ -176,7 +220,7 @@ useEffect(() => {
     return () => clearInterval(interval)
   }, [countdown])
 
-  if (loading) {
+  if (!sessionChecked || loading) {
     return (
       <Loading />
     );
@@ -210,12 +254,14 @@ useEffect(() => {
 
           {step > 1 && (
             <button
+              type="button"
               onClick={() => {
                 if (step === 3) setOtp("")
                 setStep((prev) => (prev - 1) as any)
               }}
               disabled={loading}
-              className="absolute top-6 left-10 w-8 h-8 flex items-center justify-center border rounded-full text-xs"
+              aria-label="ย้อนกลับ"
+              className="absolute top-6 left-10 flex h-11 w-11 items-center justify-center rounded-full border text-xs shadow-sm transition-[box-shadow,filter] duration-200 ease-out hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-paseo-dark active:brightness-95 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
             >
               <ArrowLeft size={24} />
             </button>
@@ -228,17 +274,20 @@ useEffect(() => {
 
                 <h2 className="text-lg font-semibold mb-5 text-center text-black">เข้าสู่ระบบ</h2>
                 <button
+                  type="button"
                   onClick={handleLineLogin}
-                  className="w-full text-white p-2 md:p-2 rounded-full flex justify-center items-center bg-paseo"
-                  >
-                  <FaLine className="h-6 w-6 text-white" />
-                  <span className="flex-shrink mx-4 text-white">เข้าสู่ระบบด้วย LINE</span>
+                  className={authActionClass}
+                >
+                  <FaLine className="h-6 w-6 shrink-0 text-white" aria-hidden />
+                  <span>เข้าสู่ระบบด้วย LINE</span>
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => setStep(2)}
-                  className="w-full text-white p-2 md:p-2 rounded-full flex justify-center items-center bg-paseo"
+                  className={authActionClass}
                 >
+                  <FaMobileScreen className="h-6 w-6 shrink-0 text-white" aria-hidden />
                   <span>เข้าสู่ระบบด้วยเบอร์โทรศัพท์</span>
                 </button>
               </div>
@@ -266,7 +315,7 @@ useEffect(() => {
                   {error && <p className="text-red-500 text-sm">{error}</p>}
                   <button
                     type="submit"
-                    className="w-full text-white p-2 md:p-2 rounded-full flex justify-center items-center bg-paseo"
+                    className={authActionClass}
                     disabled={loading}
                   >
                     {loading ? 'กำลังตรวจสอบ...' : 'เข้าสู่ระบบ'}
@@ -305,26 +354,26 @@ useEffect(() => {
                       type="button"
                       onClick={handleRequestOtp}
                       disabled={countdown > 0}
-                      className={`text-sm underline ${
-                        countdown > 0 ? 'text-gray-400 cursor-not-allowed' : 'text-blue-600'
-                      }`} style={{ color: '#9DC93C' }}
+                      className={`rounded-sm text-sm underline transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-paseo disabled:cursor-not-allowed disabled:text-gray-400 disabled:no-underline ${
+                        countdown > 0 ? "text-gray-400" : "text-paseo"
+                      }`}
                     >
                       {countdown > 0 ? `ขอ OTP อีกครั้ง (${countdown}s)` : 'ขอ OTP อีกครั้ง'}
                     </button>
                     <button
                       type="button"
-                      onClick={() => setStep(2)} // ย้อนกลับไป Step 2
-                      className="text-sm text-gray-500 underline"
+                      onClick={() => setStep(2)}
+                      className="rounded-sm text-sm text-gray-500 underline transition-colors duration-200 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-paseo-dark"
                     >
                       แก้ไขเบอร์ / รหัสผ่าน
                     </button>
                   </div>
-                  <Button
-                  type="submit"
-                    className="w-full text-white p-2 md:p-2 rounded-xl flex justify-center items-center bg-paseo"
+                  <button
+                    type="submit"
+                    className={authActionClass}
                   >
                     ยืนยัน OTP
-                  </Button>
+                  </button>
                 </form>
               </div>
             </>

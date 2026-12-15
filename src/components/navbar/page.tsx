@@ -9,6 +9,8 @@ import { AuthContext } from "@/contexts/AuthContext";
 
 import { IoTicketOutline } from "react-icons/io5";
 import { IoHeartSharp } from "react-icons/io5";
+import { SearchTrigger } from "@/components/search/search-trigger";
+import { useSearch } from "@/components/search/search-context";
 
 interface CouponData {
   id: string;
@@ -48,6 +50,15 @@ interface UserProfileData {
   referredBy?: string;
 }
 
+const MOBILE_NAV_HIDDEN_PREFIXES = ["/campaign", "/reward", "/coupon", "/shop", "/event"];
+
+function shouldHideMobileNav(pathname: string) {
+  if (pathname === "/profile/edit") return true;
+  return MOBILE_NAV_HIDDEN_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+}
+
 const getAvatarUrl = (avatar?: string) => {
   if (!avatar) return null;
 
@@ -66,6 +77,7 @@ const Navbar = () => {
   const [user, setUser] = useState<UserProfileData | null>(null);
   const pathname = usePathname();
   const { user: authUser, loading: authLoading } = useContext(AuthContext);
+  const { open: searchOpen } = useSearch();
 
   const menuItems = [
     {
@@ -330,7 +342,8 @@ const Navbar = () => {
                     </div>
                 </Link>
               </div>
-              <div className="relative">
+              <div className="relative flex items-center gap-2">
+                <SearchTrigger variant="desktop" />
                 <Link
                   href="/favorite"
                   className="flex flex-row items-center p-0.5 lg:p-1 bg-paseo text-white rounded-full"
@@ -344,7 +357,8 @@ const Navbar = () => {
       </nav>
       
       {/* Mobile Bottom Menu */}
-      <nav className="md:hidden bg-white overflow-hidden fixed bottom-0 left-0 right-0 text-black rounded-t-xl shadow-sm border border-gray-200 pb-safe-bottom" style={{ zIndex:'49'}}>
+      {!shouldHideMobileNav(pathname) && (
+      <nav className={`md:hidden bg-white overflow-hidden fixed bottom-0 left-0 right-0 text-black rounded-t-xl shadow-sm border border-gray-200 pb-safe-bottom ${searchOpen ? "hidden" : ""}`} style={{ zIndex:'49'}}>
         <div className="flex justify-around p-1">
           {menuItemsMobile.map((item) => {
             const isActive = isActivePath(item.path);
@@ -364,6 +378,7 @@ const Navbar = () => {
           })}
         </div>
       </nav>
+      )}
     </>
   );
 };

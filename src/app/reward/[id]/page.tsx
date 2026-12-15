@@ -1,25 +1,23 @@
 "use client";
 
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useParams } from "next/navigation";
 import { useContext } from "react";
 import { AuthContext } from "@/contexts/AuthContext";
 import { fetchWithAuth } from "@/lib/fetchWithAuth";
-import html2canvas from "html2canvas";
 import Image from "next/image";
 import FavoriteButton from '@/components/FavoriteButton/page';
-import { PiDotsThreeOutlineLight } from "react-icons/pi";
-import { FaRegCalendarCheck, FaCalendarCheck } from "react-icons/fa";
 import { CiCalendar } from "react-icons/ci";
-import { CiBitcoin } from "react-icons/ci";
 import ShareButton from '@/components/ShareButton/page';
 import Loading from '@/components/loading';
 import UserProfile from '@/components/UserProfile/page';
 import HeaderMobile from '@/components/HeaderMobile/page';
 import UseRewardModal from "@/components/reward/UseRewardModal";
 import AuthRequiredScreen from "@/components/AuthRequiredScreen/page";
-import { IoMdMore } from "react-icons/io";
 import { dateFromBangkokWallClock } from "@/lib/bangkokDate";
+import BranchBadge, { BranchLine, branchSummary } from "@/components/branch/BranchBadge";
+import { useMemberBranches } from "@/lib/useMemberBranches";
+import type { BranchRef } from "@/lib/branch-badge";
 
 type Reward = {
   id: string;
@@ -43,6 +41,7 @@ type Reward = {
   startDate: string;
   endDate: string;
   locationLabel: string;
+  branches?: BranchRef[];
 };
 
 export default function RewardSinglePage() {
@@ -52,6 +51,7 @@ export default function RewardSinglePage() {
   const [reward, setReward] = useState<Reward | null>(null);
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState(false);
+  const joiningRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [authError, setAuthError] = useState(false);
   const [pointBalance, setPointBalance] = useState<number>(0);
@@ -60,7 +60,7 @@ export default function RewardSinglePage() {
   const [showUseModal, setShowUseModal] = useState(false);
   const [userRewardId, setUserRewardId] = useState<string | null>(null);
 
-  const captureRef = useRef<HTMLDivElement>(null);
+  const memberBranches = useMemberBranches();
 
   // ✅ ดึงข้อมูลพอยท์ของ user
   const fetchBalance = useCallback(async () => {
@@ -116,7 +116,8 @@ export default function RewardSinglePage() {
 
   // ✅ แลกรางวัล
 const handleJoin = async () => {
-  if (!reward) return;
+  if (!reward || joiningRef.current) return;
+  joiningRef.current = true;
   setJoining(true);
   setError(null);
 
@@ -127,14 +128,16 @@ const handleJoin = async () => {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "ไม่สามารถแลกรางวัลได้");
 
-    // ✅ เปิด modal เต็มหน้าจอพร้อมข้อมูลรางวัลที่เพิ่งแลก
+    setShowConfirmModal(false);
     setUserRewardId(data.participation?.id);
     setShowUseModal(true);
 
     await Promise.all([fetchReward(), fetchBalance()]);
   } catch (err: any) {
+    setShowConfirmModal(false);
     setError(err.message || "เกิดข้อผิดพลาด");
   } finally {
+    joiningRef.current = false;
     setJoining(false);
   }
 };
@@ -221,27 +224,6 @@ const handleJoin = async () => {
   const startDate_time = startDate.toLocaleTimeString("th-TH", timeOptions);
   const endDate_time = endDate.toLocaleTimeString("th-TH", timeOptions);
 
-  const handleCapture = async () => {
-    if (!captureRef.current) return;
-
-    // ซ่อน element ที่ไม่ต้อง capture
-    const hiddenEls = captureRef.current.querySelectorAll(".hidden-capture");
-    hiddenEls.forEach((el) => (el as HTMLElement).style.display = "none");
-
-    // แคปหน้าจอ
-    const canvas = await html2canvas(captureRef.current, { scale: 2 });
-    const dataUrl = canvas.toDataURL("image/png");
-
-    // โหลดเป็นไฟล์ PNG
-    const link = document.createElement("a");
-    link.href = dataUrl;
-    link.download = `${reward.name}-capture.png`;
-    link.click();
-
-    // คืนค่า element ให้กลับมาแสดง
-    hiddenEls.forEach((el) => (el as HTMLElement).style.display = "");
-  };
-
   // ✅ ปุ่มแลกรางวัล
   const renderButton = () => {
     let disabled = false;
@@ -283,8 +265,8 @@ const handleJoin = async () => {
             พอยท์ของคุณ : <b>{pointBalance}</b> พอยท์
           </p>
 
-          {message && (
-            <span className="text-xs text-red-500">{message}</span>
+          {(message || error) && (
+            <span className="text-xs text-red-500" role="alert">{message || error}</span>
           )}
         </div>
 
@@ -293,11 +275,12 @@ const handleJoin = async () => {
           <button
             onClick={() => setShowConfirmModal(true)}
             disabled={disabled || joining}
-            className={`md:py-2 py-1 md:px-6 px-5 rounded-full ${
+            className={`inline-flex min-w-[8.5rem] items-center justify-center md:py-2 py-2 md:px-6 px-5 rounded-full ${
               disabled ? "bg-gray-300" : "bg-paseo"
             }`}
           >
-            <span className="md:text-sm text-xs font-bold text-white">
+            <span className="inline-flex items-center justify-center gap-1.5 md:text-sm text-xs font-bold text-white">
+              {joining && <span className="paseo-spinner" aria-hidden />}
               {joining ? "กำลังแลกรางวัล..." : "แลกของรางวัล"}
             </span>
           </button>
@@ -311,23 +294,25 @@ const handleJoin = async () => {
         <HeaderMobile />
 
         <div
-          ref={captureRef}
-          className="capture relative max-w-2xl mx-auto md:pt-10 md:pb-0 pb-40 md:mb-10 pt-8 md:mt-6 mt-0 bg-white rounded-3xl flex flex-col md:gap-6 gap-4"
+          className="page-enter relative max-w-2xl mx-auto md:pt-10 md:pb-0 pb-safe-clear-action mb-4 md:mb-10 pt-8 md:mt-6 mt-0 bg-white rounded-3xl flex flex-col md:gap-6 gap-4 min-w-0 overflow-x-hidden"
         >
   
           <div className="px-6 md:px-10">
             {reward.imageUrl && (
-              <Image
-                width={600}
-                height={600}
-                src={reward.imageUrl}
-                alt={reward.name}
-                className="w-full h-full object-cover rounded-xl"
-                unoptimized
-                priority
-                placeholder="blur"
-                blurDataURL="/blur-placeholder.jpg"
-              />
+              <div className="relative">
+                <BranchBadge branches={reward.branches} allBranches={memberBranches} />
+                <Image
+                  width={600}
+                  height={600}
+                  src={reward.imageUrl}
+                  alt={reward.name}
+                  className="w-full h-full object-cover rounded-xl"
+                  unoptimized
+                  priority
+                  placeholder="blur"
+                  blurDataURL="/blur-placeholder.jpg"
+                />
+              </div>
             )}
 
             <div className="w-full flex flex-row justify-end px-4 py-2 items-center gap-4">
@@ -342,75 +327,72 @@ const handleJoin = async () => {
                 title={reward?.name || "REWARD"}
                 linkShare={reward?.linkShare}
               />
-
-              <button
-                onClick={handleCapture}
-              >
-                <IoMdMore size={24} />
-              </button>
             </div>
           </div>
 
-          <div className="px-6 md:px-10">
-            <div className="flex flex-row justify-between align-start px-6">
-              <h1 className="text-sm font-bold text-center">{reward.name}</h1>
+          <div className="px-6 md:px-10 min-w-0">
+            <div className="flex flex-row justify-between items-start px-6 min-w-0">
+              <h1 className="text-sm font-bold text-center min-w-0 w-full break-words [overflow-wrap:anywhere]">
+                {reward.name}
+              </h1>
             </div>
           </div>
 
-          <div className="px-4 md:px-10">
-            <div className="flex flex-row justify-between align-start gap-4 bg-paseo-hover md:p-6 p-4 px-4 rounded-xl">
-              <div className="flex flex-col gap-2">
-                <div className="flex flex-row item-center align-center gap-2">
-                  <CiCalendar size={32} />
-                  <p className="text-sm text-black">
+          <div className="px-4 md:px-10 min-w-0">
+            <div className="flex flex-row justify-between items-start gap-4 bg-paseo-hover md:p-6 p-4 px-4 rounded-xl min-w-0 w-full overflow-hidden">
+              <div className="flex flex-col gap-2 min-w-0 w-full">
+                <div className="flex flex-row items-start gap-2 min-w-0">
+                  <CiCalendar size={32} className="shrink-0" />
+                  <p className="text-sm text-black min-w-0 break-words [overflow-wrap:anywhere]">
                     วันที่ {formatThai(startDate)} - {formatThai(endDate)} นี้
                   </p>
                 </div>
   
                 {reward.pointCost > 0 && 
-                <div className="flex flex-row item-center align-center gap-2">
+                <div className="flex flex-row items-start gap-2 min-w-0">
                   <Image
                     src="/icon/icon-point.png"
                     alt="Thepaseo"
                     width={100}
                     height={100}
-                    className="w-6 h-6 object-contain"
+                    className="w-6 h-6 object-contain shrink-0"
                     unoptimized
                     priority
                   />
-                  <p className="text-sm text-black">จำนวนพอยท์ : {reward.pointCost} พอยท์</p>
+                  <p className="text-sm text-black min-w-0 break-words [overflow-wrap:anywhere]">จำนวนพอยท์ : {reward.pointCost} พอยท์</p>
                 </div>
                 }
   
                 {reward.pointEarn > 0 && 
-                <div className="flex flex-row item-center align-center gap-2">
+                <div className="flex flex-row items-start gap-2 min-w-0">
                   <Image
                     src="/icon/icon-point.png"
                     alt="Thepaseo"
                     width={100}
                     height={100}
-                    className="w-6 h-6 object-contain"
+                    className="w-6 h-6 object-contain shrink-0"
                     unoptimized
                     priority
                   />
-                  <p className="text-sm text-black">ผู้เข้าร่วมจะได้รับ: {reward.pointEarn} พอยท์</p>
+                  <p className="text-sm text-black min-w-0 break-words [overflow-wrap:anywhere]">ผู้เข้าร่วมจะได้รับ: {reward.pointEarn} พอยท์</p>
                 </div>
                 }
   
-                <div className="flex flex-row item-center align-center gap-2">
+                <div className="flex flex-row items-start gap-2 min-w-0">
                   <Image
                     src="/icon/icon-point.png"
                     alt="Thepaseo"
                     width={100}
                     height={100}
-                    className="w-6 h-6 object-contain"
+                    className="w-6 h-6 object-contain shrink-0"
                     unoptimized
                     priority
                   />
-                  <p className="text-sm text-black">
+                  <p className="text-sm text-black min-w-0 break-words [overflow-wrap:anywhere]">
                     พอยท์ของคุณ : {pointBalance} พอยท์
                   </p>
                 </div>
+                <BranchLine branches={reward.branches} allBranches={memberBranches} />
                 
               </div>
   
@@ -418,32 +400,39 @@ const handleJoin = async () => {
             
           </div>
 
-        <div className="px-6 md:px-10">
-          <div className="flex flex-col justify-between align-start gap-4">
+        <div className="px-6 md:px-10 min-w-0">
+          <div className="flex flex-col justify-between items-start gap-4 min-w-0 w-full">
             {reward.description && (
-              <div className="mb-4">
+              <div className="mb-4 min-w-0 w-full overflow-hidden">
                 <span className="text-base font-bold">รายละเอียด</span>
                 <div
-                  className="text-sm prose text-gray-700"
+                  className="text-sm prose max-w-none text-gray-700 break-words [overflow-wrap:anywhere] [&_*]:max-w-full [&_*]:break-words [&_*]:whitespace-normal [&_img]:h-auto"
                   dangerouslySetInnerHTML={{ __html: reward.description }}
                 />
               </div>
             )}
 
             {reward.terms && (
-              <div className="mb-4">
+              <div className="mb-4 min-w-0 w-full overflow-hidden">
                 <span className="text-base font-bold">เงื่อนไข</span>
                 <div
-                  className="text-sm prose text-gray-700"
+                  className="text-sm prose max-w-none text-gray-700 break-words [overflow-wrap:anywhere] [&_*]:max-w-full [&_*]:break-words [&_*]:whitespace-normal [&_img]:h-auto"
                   dangerouslySetInnerHTML={{ __html: reward.terms }}
                 />
               </div>
             )}
 
-            {reward.locationLabel && 
-              <div className="mb-4">
+            {(reward.locationLabel || branchSummary(reward.branches, memberBranches)) && 
+              <div className="mb-4 min-w-0 w-full overflow-hidden">
                 <span className="text-base font-bold">จุดแลกรับของราลวัล</span>
-                <p className="text-sm text-gray-700">{reward.locationLabel}</p>
+                {reward.locationLabel && (
+                  <p className="text-sm text-gray-700 break-words [overflow-wrap:anywhere]">{reward.locationLabel}</p>
+                )}
+                {branchSummary(reward.branches, memberBranches) && (
+                  <p className="text-sm text-gray-700 break-words [overflow-wrap:anywhere]">
+                    สาขา: {branchSummary(reward.branches, memberBranches)}
+                  </p>
+                )}
               </div>
             }
           </div>
@@ -451,7 +440,7 @@ const handleJoin = async () => {
         </div>
 
         {/* ✅ ปุ่มรับคูปอง */}
-        <div className="md:relative md:bottom-0 md:border-0 md:rounded-xl fixed bottom-12 max-w-2xl mx-auto bg-white w-full p-2 pb-6 md:p-8 border">
+        <div className="md:relative md:bottom-0 md:border-0 md:rounded-xl fixed bottom-0 max-w-2xl mx-auto bg-white w-full p-2 pb-safe-action md:p-8 border">
           {renderButton()}
         </div>
 
@@ -469,17 +458,24 @@ const handleJoin = async () => {
               </p>
 
               <div className="flex justify-center gap-3">
-                <button onClick={() => setShowConfirmModal(false)} className="px-4 py-2 border rounded-lg hover:bg-gray-100">
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmModal(false)}
+                  disabled={joining}
+                  className="px-4 py-2 border rounded-lg hover:bg-gray-100 disabled:opacity-60"
+                >
                   ยกเลิก
                 </button>
                 <button
-                  onClick={async () => {
-                    setShowConfirmModal(false);
-                    await handleJoin();
+                  type="button"
+                  disabled={joining}
+                  onClick={() => {
+                    void handleJoin();
                   }}
-                  className="px-4 py-2 rounded-lg bg-paseo text-white font-semibold"
+                  className="inline-flex min-w-[5.5rem] items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-paseo text-white font-semibold disabled:opacity-70"
                 >
-                  ยืนยัน
+                  {joining && <span className="paseo-spinner" aria-hidden />}
+                  {joining ? "กำลังแลก..." : "ยืนยัน"}
                 </button>
               </div>
             </div>

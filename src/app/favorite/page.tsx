@@ -12,6 +12,9 @@ import Loading from '@/components/loading';
 import HeaderMobile from '@/components/HeaderMobile/page';
 
 import { IoHeartSharp } from "react-icons/io5";
+import BranchBadge from "@/components/branch/BranchBadge";
+import { useMemberBranches } from "@/lib/useMemberBranches";
+import type { BranchRef } from "@/lib/branch-badge";
 
 type Favorite = {
   id: string;
@@ -24,6 +27,7 @@ type Favorite = {
     name: string;
     imageUrl: string;
     endDate?: string;
+    branches?: BranchRef[];
   } | null;
 };
 
@@ -62,6 +66,7 @@ export default function FavoritePage() {
     "CAMPAIGN" | "COUPON" | "REWARD" | "EVENT"| "SHOP"
   >("CAMPAIGN");
   const lastFetchedUserId = useRef<string | null>(null);
+  const memberBranches = useMemberBranches();
 
   useEffect(() => {
     const reloadGuardKey = `auth-retry:${window.location.pathname}`;
@@ -177,11 +182,11 @@ export default function FavoritePage() {
                         <button
                           key={tab}
                           onClick={() => setActiveTab(tab as any)}
-                          className={`py-2 px-4 text-xs font-semibold flex-shrink-0 flex-1 border rounded-lg ${
-                            activeTab === tab
-                              ? "bg-paseo text-white border-paseo-dark"
-                              : "bg-white border-gray-200"
-                          }`}
+                          type="button"
+                          role="tab"
+                          data-selected={activeTab === tab}
+                          aria-selected={activeTab === tab}
+                          className="paseo-choice paseo-choice-press py-2 px-4 text-xs font-semibold text-gray-900 flex-shrink-0 flex-1 rounded-lg"
                         >
                           {TAB_LABELS[tab]}
                         </button>
@@ -208,7 +213,13 @@ export default function FavoritePage() {
                           className="p-2 border rounded-xl flex hover:bg-gray-50 cursor-pointer"
                           >
                           <div className="w-full flex gap-4 relative">
-                              <div className="w-40% flex flex-col justify-between rounded-xl overflow-hidden shadow border border-gray-100">
+                              <div className="w-40% relative flex flex-col justify-between rounded-xl overflow-hidden shadow border border-gray-100">
+                                {fav.targetType !== "SHOP" && (
+                                  <BranchBadge
+                                    branches={fav.target?.branches}
+                                    allBranches={memberBranches}
+                                  />
+                                )}
                                 <Image
                                   src={fav.target?.imageUrl?.trim()
                                     ? fav.target.imageUrl

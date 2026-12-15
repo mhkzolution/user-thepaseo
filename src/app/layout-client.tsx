@@ -6,8 +6,10 @@ import { Providers } from './providers'
 import { usePathname, useRouter } from 'next/navigation'
 import DeepLinkHandler from "@/components/DeepLinkHandler"
 import CapacitorNativeChrome from "@/components/CapacitorNativeChrome"
+import ShopReturnScroll from "@/components/ShopReturnScroll/page"
 import { useContext, useEffect } from 'react'
 import { AuthContext } from '@/contexts/AuthContext'
+import { SearchProvider } from '@/components/search/search-context'
 
 const PUBLIC_LEGAL_PATHS = ["/privacy", "/terms", "/delete-account"]
 
@@ -39,11 +41,14 @@ export default function LayoutClient({ children }: { children: React.ReactNode }
 
   return (
     <Providers>
-      <CapacitorNativeChrome />
-      <RequirePhoneGuard pathname={pathname} />
-      <DeepLinkHandler />
-      <Navbar />
-      <main className="min-h-screen">{children}</main>
+      <SearchProvider>
+        <CapacitorNativeChrome />
+        <RequirePhoneGuard pathname={pathname} />
+        <DeepLinkHandler />
+        <ShopReturnScroll />
+        <Navbar />
+        <main className="min-h-screen">{children}</main>
+      </SearchProvider>
     </Providers>
   )
 }

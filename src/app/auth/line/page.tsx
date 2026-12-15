@@ -4,56 +4,115 @@ import { useEffect } from "react"
 import { useRouter } from "next/navigation"
 import liff from "@line/liff"
 import { Capacitor } from "@capacitor/core"
+import { initLiff } from "@/lib/liff-client"
+import {
+  beginLiffLogin,
+  buildLiffLoginRedirectUri,
+  clearMemberSession,
+  consumeAuthDestination,
+  liffLoginGate,
+  loginUrlForPath,
+  probeMemberSession,
+  resolveAuthDestination,
+  sessionResumeAction,
+} from "@/lib/auth-destination"
 
 export default function LineCallback() {
 
   const router = useRouter()
 
   useEffect(() => {
+    let cancelled = false
 
     async function init() {
+      const ready = await initLiff()
+      if (cancelled) return
 
+      const dest = resolveAuthDestination({
+        search: window.location.search,
+        pathname: window.location.pathname,
+        storage: localStorage,
+        liffReady: ready,
+      })
       const params = new URLSearchParams(window.location.search)
       const token = params.get("token")
 
-      // 🔥 OAuth login
+      const openNative = (sessionToken: string) => {
+        const deepLink = new URL("user.thepaseo://login")
+        deepLink.searchParams.set("token", sessionToken)
+        if (dest !== "/") deepLink.searchParams.set("redirect", dest)
+        window.location.href = deepLink.toString()
+      }
+
+      const openWeb = (sessionToken: string) => {
+        localStorage.setItem("token", sessionToken)
+        consumeAuthDestination(localStorage)
+        window.setTimeout(() => {
+          window.location.replace(dest)
+        }, 100)
+      }
+
       if (token) {
-
-        const isCapacitor = Capacitor.isNativePlatform()
-
-        if (isCapacitor) {
-
-          // ส่ง token กลับ app
-          window.location.href = `user.thepaseo://login?token=${token}`
-
-        } else {
-
-          localStorage.setItem("token", token)
-
-          setTimeout(() => {
-            window.location.href = "/"
-          }, 100)
-
-        }
-
+        if (Capacitor.isNativePlatform()) openNative(token)
+        else openWeb(token)
         return
       }
 
-      try {
+      if (!ready) {
+        router.replace(loginUrlForPath(dest))
+        return
+      }
 
-        await liff.init({
-          liffId: process.env.NEXT_PUBLIC_LINE_LIFF_ID!
+      const storedToken = localStorage.getItem("token")
+      if (storedToken) {
+        const action = sessionResumeAction({
+          hasToken: true,
+          meStatus: await probeMemberSession(
+            process.env.NEXT_PUBLIC_API_URL || "",
+            storedToken
+          ),
         })
+        if (cancelled) return
+        if (action === "resume") {
+          consumeAuthDestination(localStorage)
+          window.location.replace(dest)
+          return
+        }
+        if (action === "clear") {
+          clearMemberSession(localStorage)
+        }
+        if (action === "stay") {
+          router.replace(loginUrlForPath(dest))
+          return
+        }
+      }
 
+      const goToLineLogin = () => {
+        const gate = liffLoginGate(localStorage)
+        if (gate === "wait") return
+        if (gate === "stop") {
+          router.replace(loginUrlForPath(dest))
+          return
+        }
+        beginLiffLogin(localStorage, dest)
+        if (dest !== "/") {
+          liff.login({
+            redirectUri: buildLiffLoginRedirectUri(window.location.href, dest),
+          })
+          return
+        }
+        liff.login()
+      }
+
+      try {
         if (!liff.isLoggedIn()) {
-          liff.login()
+          goToLineLogin()
           return
         }
 
         const idToken = liff.getIDToken()
-
         if (!idToken) {
-          liff.login()
+          goToLineLogin()
           return
         }
 
@@ -71,35 +130,20 @@ export default function LineCallback() {
         const data = await res.json()
 
         if (data.token) {
-
-          const isCapacitor = Capacitor.isNativePlatform()
-
-          if (isCapacitor) {
-
-            window.location.href = `user.thepaseo://login?token=${data.token}`
-
-          } else {
-
-            localStorage.setItem("token", data.token)
-
-            setTimeout(() => {
-              window.location.href = "/"
-            }, 100)
-
-          }
-
+          if (Capacitor.isNativePlatform()) openNative(data.token)
+          else openWeb(data.token)
         }
-
       } catch (err) {
         console.error("LIFF login error", err)
-        router.replace("/auth/login")
+        router.replace(loginUrlForPath(dest))
       }
-
     }
 
-    init()
-
-  }, [])
+    void init()
+    return () => {
+      cancelled = true
+    }
+  }, [router])
 
   return (
     <div className="flex flex-col items-center justify-center h-screen p-4">

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useState, useMemo } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react';
 import { useContext } from "react";
 import { AuthContext } from "@/contexts/AuthContext";
 import { fetchWithAuth } from "@/lib/fetchWithAuth";
@@ -11,9 +11,14 @@ import { debounce } from 'lodash';
 import useEmblaCarousel from 'embla-carousel-react';
 import Loading from '@/components/loading';
 import HeaderMobile from '@/components/HeaderMobile/page';
+import { restoreShopReturnScroll } from '@/components/ShopReturnScroll/page';
 import { CiSearch, CiCircleRemove } from 'react-icons/ci';
 import { HiMiniSquares2X2 } from "react-icons/hi2";
 import { getShopStatus } from "@/lib/shopHours";
+import styles from "./store-card.module.css";
+import { loginUrlForPath } from "@/lib/auth-destination";
+import BranchFilter from "@/components/branch/BranchFilter";
+import { usePreferredBranchId } from "@/lib/usePreferredBranch";
 
 interface ShopHour {
   dayOfWeek: number;
@@ -52,6 +57,9 @@ interface Branch {
   id: string;
   name: string;
   imageUrl: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  isActive?: boolean;
 }
 
 interface Category {
@@ -110,6 +118,9 @@ export default function DirectoryPage() {
   const searchParams = useSearchParams();
   const [emblaRef, emblaApi] = useEmblaCarousel({ dragFree: true });
   const [filterLoading, setFilterLoading] = useState(false);
+  const [shopsLoaded, setShopsLoaded] = useState(false);
+  const didRestoreScroll = useRef(false);
+  const preferredBranch = usePreferredBranchId(branches);
 
   // Hydrate จาก URL ก่อน แล้วเติมช่องว่างจาก sessionStorage (กรณีย้อนกลับ / searchParams ว่างชั่วคราว / bfcache)
   useLayoutEffect(() => {
@@ -218,10 +229,10 @@ export default function DirectoryPage() {
             }
           }
         } else if (res.status === 401) {
-          router.push('/auth/login');
+          router.push(loginUrlForPath(`${window.location.pathname}${window.location.search}`));
         }
       } catch (err) {
-        router.push('/auth/login');
+        router.push(loginUrlForPath(`${window.location.pathname}${window.location.search}`));
       } finally {
         setLoading(false);
       }
@@ -265,14 +276,14 @@ export default function DirectoryPage() {
     fetchCategories();
   }, [filters.branchId]);
 
-  // สาขาเริ่มต้นเฉพาะเมื่อยังไม่มีสาขาใน state (hydrate + session จัดการแล้ว)
+  // ยังไม่มีสาขาที่จำไว้: ใช้สาขาใกล้สุด หรือกาญจนาภิเษก
   useEffect(() => {
-    if (branches.length === 0) return;
+    if (!preferredBranch.ready || !preferredBranch.id) return;
     setFilters((prev) => {
       if (prev.branchId) return prev;
-      return { ...prev, branchId: branches[0].id };
+      return { ...prev, branchId: preferredBranch.id || "" };
     });
-  }, [branches]);
+  }, [preferredBranch.ready, preferredBranch.id]);
 
   // Debounced fetch shops
 const fetchShops = async (currentFilters = filters) => {
@@ -296,6 +307,7 @@ const fetchShops = async (currentFilters = filters) => {
   } finally {
     clearTimeout(loadingTimer);
     setFilterLoading(false);
+    setShopsLoaded(true);
   }
 };
 
@@ -312,6 +324,12 @@ useEffect(() => {
     debouncedFetchShops.cancel();
   };
 }, [filters]);
+
+useLayoutEffect(() => {
+  if (loading || !shopsLoaded || didRestoreScroll.current) return;
+  didRestoreScroll.current = true;
+  restoreShopReturnScroll();
+}, [loading, shopsLoaded]);
 
 useEffect(() => {
   const nextQ = stableQueryFromFilters(filters);
@@ -382,52 +400,19 @@ useEffect(() => {
             <div className="flex flex-col px-2 pt-0 md:px-4 md:pt-0 gap-3">
               <span className="text-base font-bold">สาขา</span>
 
-              <div className="flex justify-center md:gap-10 gap-2 overflow-x-auto pb-2">
-                {branches.map((branch) => (
-                  <button
-                    key={branch.id}
-                    onClick={() =>
-                      setFilters({
-                        ...filters,
-                        branchId: branch.id,
-                        categoryId: "",
-                      })
-                    }
-                    className="flex flex-col items-center gap-2 transition min-w-[90px]"
-                  >
-                    {/* LOGO */}
-                    <div
-                      className={`w-20 h-20 p-2 aspect-square rounded-xl overflow-hidden flex items-center justify-center border transition
-                      ${
-                        filters.branchId === branch.id
-                          ? "bg-gray-50 border-paseo-dark"
-                          : "bg-white border-gray-200"
-                      }`}
-                    >
-                      <Image
-                        src={
-                          branch.imageUrl?.startsWith("/")
-                            ? branch.imageUrl
-                            : branch.imageUrl?.startsWith("http")
-                            ? branch.imageUrl
-                            : "/images/no-image.png"
-                        }
-                        alt={branch.name}
-                        width={80}
-                        height={80}
-                        className="w-full h-full object-contain"
-                        unoptimized
-                        priority
-                      />
-                    </div>
-
-                    {/* NAME */}
-                    <span className="text-xs font-semibold text-center leading-tight">
-                      {branch.name}
-                    </span>
-                  </button>
-                ))}
-              </div>
+              <BranchFilter
+                includeAll={false}
+                branches={branches}
+                selectedId={filters.branchId || null}
+                selectionReady={Boolean(filters.branchId) || preferredBranch.ready}
+                onChange={(id) =>
+                  setFilters({
+                    ...filters,
+                    branchId: id || "",
+                    categoryId: "",
+                  })
+                }
+              />
             </div>
 
             {/* Section 3: Categories */}
@@ -443,18 +428,17 @@ useEffect(() => {
                     {categories.map((category) => (
                       <button
                         key={category.id}
+                        type="button"
                         onClick={() =>
                           setFilters({ ...filters, categoryId: category.id })
                         }
-                        className="flex flex-col items-center gap-2 transition w-[80px]"
+                        aria-pressed={filters.categoryId === category.id}
+                        className="paseo-choice-press group flex flex-col items-center gap-2 w-[80px]"
                       >
 
                         <div
-                          className={`md:w-14 md:h-14 w-16 h-16 p-2 rounded-xl overflow-hidden flex items-center justify-center border ${
-                            filters.categoryId === category.id
-                              ? "bg-gray-50 border-paseo-dark"
-                              : "bg-white border-gray-200"
-                          }`}
+                          data-selected={filters.categoryId === category.id}
+                          className="paseo-choice md:w-14 md:h-14 w-16 h-16 p-2 rounded-xl overflow-hidden flex items-center justify-center"
                         >
                           <Image
                             src={category.imageUrl || "/images/no-image.png"}
@@ -467,7 +451,7 @@ useEffect(() => {
                           />
                         </div>
 
-                        <span className="text-xs font-medium text-center leading-tight line-clamp-1 break-words w-16 min-h-[2rem]">
+                        <span className="text-xs font-semibold text-center leading-tight line-clamp-1 break-words w-16 min-h-[2rem] text-gray-900">
                           {category.name}
                         </span>
 
@@ -476,15 +460,14 @@ useEffect(() => {
 
                     {/* ALL */}
                     <button
+                      type="button"
                       onClick={() => setFilters({ ...filters, categoryId: "" })}
-                      className="flex flex-col items-center gap-2 transition min-w-[80px]"
+                      aria-pressed={filters.categoryId === ""}
+                      className="paseo-choice-press group flex flex-col items-center gap-2 min-w-[80px]"
                     >
                       <div
-                        className={`md:w-14 md:h-14 w-16 h-16 p-2 rounded-xl flex items-center justify-center border transition ${
-                          filters.categoryId === ""
-                            ? "bg-gray-50 border-paseo-dark"
-                            : "bg-white border-gray-200"
-                        }`}
+                        data-selected={filters.categoryId === ""}
+                        className="paseo-choice md:w-14 md:h-14 w-16 h-16 p-2 rounded-xl flex items-center justify-center"
                       >
                         <Image
                           src="/icon/icon-all.png"
@@ -498,7 +481,7 @@ useEffect(() => {
                         />
                       </div>
 
-                      <span className="text-xs font-medium text-center leading-tight line-clamp-1 break-words w-16 min-h-[2rem]">
+                      <span className="text-xs font-semibold text-center leading-tight line-clamp-1 break-words w-16 min-h-[2rem] text-gray-900">
                         ทั้งหมด
                       </span>
                     </button>
@@ -533,7 +516,7 @@ useEffect(() => {
                     href={`/shop/${shop.id}?from=directory&${new URLSearchParams(
                       Object.entries(filters).filter(([_, v]) => Boolean(v)) as [string, string][]
                     ).toString()}`}
-                    className="overflow-hidden transition relative bg-white p-2 rounded-xl shadow-sm"
+                    className={`${styles.card} relative overflow-hidden bg-white p-2 rounded-xl shadow-sm`}
                   >
                     {status && (
                       <span
@@ -545,7 +528,7 @@ useEffect(() => {
                       />
                     )}
 
-                    <div className="relative flex justify-center h-24">
+                    <div className={`${styles.image} relative flex justify-center h-24`}>
                       {shop.logoUrl ? (
                         <Image
                           src={
@@ -558,14 +541,14 @@ useEffect(() => {
                           alt={shop.name}
                           width={60}
                           height={60}
-                          className="object-contain w-22 h-22 rounded-lg"
+                          className={`${styles.zoom} object-contain w-22 h-22 rounded-lg`}
                           unoptimized
                           priority
                           placeholder="blur"
                           blurDataURL="/blur-placeholder.jpg"
                         />
                       ) : (
-                        <div className="w-22 h-22 bg-paseo-hover flex items-center justify-center rounded-lg p-2">
+                        <div className={`${styles.zoom} w-22 h-22 bg-paseo-hover flex items-center justify-center rounded-lg p-2`}>
                           <span className="text-gray-500 text-xs">Image</span>
                         </div>
                       )}

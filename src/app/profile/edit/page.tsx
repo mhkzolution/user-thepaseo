@@ -12,10 +12,11 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import Loading from '@/components/loading';
 
-import SimpleSelect from '@/components/form/SimpleSelect'
+import ChoiceGroup from '@/components/form/ChoiceGroup'
 import BirthdaySelect from '@/components/form/BirthdaySelect'
 import FormField from '@/components/form/FormField'
-import ThaiAddressSelect from '@/components/address/ThaiAddressSelect'
+import PostalCodeAddress from '@/components/address/PostalCodeAddress'
+import { lookupPostalCode } from '@/lib/thai-postal'
 import { Camera } from "lucide-react";
 
 interface Interest {
@@ -32,13 +33,11 @@ interface ProfileForm {
   dateOfBirth: string;
   gender: string;
   occupation: string;
-  residenceType: string;
   address: string;
   subDistrict: string;
   district: string;
   province: string;
   postalCode: string;
-  branchId: string;
   interests: string[];
 }
 
@@ -52,7 +51,7 @@ const OCCUPATION_VALUES = new Set([
   "HOMEMAKER",
   "OTHER",
 ]);
-const RESIDENCE_VALUES = new Set(["TOWNHOUSE", "CONDO", "SINGLE_HOUSE"]);
+const THAI_PHONE = /^0[689]\d{8}$/
 
 function formatDateOnlyLocal(date: Date): string {
   const y = date.getFullYear();
@@ -67,8 +66,13 @@ export default function ProfileEditPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [interests, setInterests] = useState<any[]>([]);
-  const [branches, setBranches] = useState<any[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false); // State for modal
+  const [originalPhone, setOriginalPhone] = useState("");
+  const [showOtpModal, setShowOtpModal] = useState(false);
+  const [otp, setOtp] = useState("");
+  const [otpError, setOtpError] = useState("");
+  const [otpVerifiedForPhone, setOtpVerifiedForPhone] = useState("");
+  const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<ProfileForm>({
     avatar: '',
     firstName: '',
@@ -78,13 +82,11 @@ export default function ProfileEditPage() {
     dateOfBirth: '',
     gender: '',
     occupation: '',
-    residenceType: '',
     address: '',
     subDistrict: '',
     district: '',
     province: '',
     postalCode: '',
-    branchId: '',
     interests: [],
   });
 
@@ -120,14 +122,11 @@ export default function ProfileEditPage() {
       occupation: OCCUPATION_VALUES.has(input.occupation)
         ? input.occupation
         : undefined,
-      residenceType: RESIDENCE_VALUES.has(input.residenceType)
-        ? input.residenceType
-        : undefined,
-      address: trimmed(input.address) || undefined,
-      subDistrict: trimmed(input.subDistrict) || undefined,
-      district: trimmed(input.district) || undefined,
-      province: trimmed(input.province) || undefined,
-      postalCode: trimmed(input.postalCode) || undefined,
+      address: trimmed(input.address) || null,
+      subDistrict: trimmed(input.subDistrict) || null,
+      district: trimmed(input.district) || null,
+      province: trimmed(input.province) || null,
+      postalCode: trimmed(input.postalCode) || null,
       interests: Array.isArray(input.interests)
         ? input.interests.filter(Boolean)
         : [],
@@ -193,12 +192,13 @@ export default function ProfileEditPage() {
     const fetchData = async () => {
       const userRes = await fetchWithAuth(`${API_URL}/profile`);
       const interestRes = await fetchWithAuth(`${API_URL}/interests`);
-      const branchRes = await fetchWithAuth(`${API_URL}/shop/branch`);
       const userData = await readResponseSafely(userRes);
       const interestsData = await readResponseSafely(interestRes);
-      const branchesData = await readResponseSafely(branchRes);
 
       if (userData.user) {
+        const savedPhone =
+          typeof userData.user.phone === "string" ? userData.user.phone.trim() : "";
+        setOriginalPhone(savedPhone);
         setForm({
           ...form,
           avatar: userData.user.avatar ?? form.avatar,
@@ -208,13 +208,11 @@ export default function ProfileEditPage() {
           email: userData.user.email ?? form.email,
           gender: userData.user.gender ?? form.gender,
           occupation: userData.user.occupation ?? form.occupation,
-          residenceType: userData.user.residenceType ?? form.residenceType,
           address: userData.user.address ?? form.address,
           subDistrict: userData.user.subDistrict ?? form.subDistrict,
           district: userData.user.district ?? form.district,
           province: userData.user.province ?? form.province,
           postalCode: userData.user.postalCode ?? form.postalCode,
-          branchId: userData.user.branchId ?? form.branchId,
           dateOfBirth: userData.user.dateOfBirth
             ? formatDateOnlyLocal(new Date(userData.user.dateOfBirth))
             : '',
@@ -222,27 +220,23 @@ export default function ProfileEditPage() {
         });
       }
       setInterests(Array.isArray(interestsData) ? interestsData : []);
-      setBranches(Array.isArray(branchesData) ? branchesData : []);
       setLoading(false);
     };
     fetchData();
   }, []);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const saveProfile = async () => {
+    setSaving(true);
     try {
       let res: Response;
+      const payload = sanitizeProfilePayload(form);
 
       try {
-        const payload = sanitizeProfilePayload(form);
-        // หลัก: PATCH (ถ้าฝั่ง API อนุญาต CORS method นี้)
         res = await fetchWithAuth(`${API_URL}/profile`, {
           method: "PATCH",
           body: JSON.stringify(payload),
         });
-      } catch (err) {
-        const payload = sanitizeProfilePayload(form);
-        // fallback: บาง env อนุญาตแค่ PUT ใน CORS
+      } catch {
         res = await fetchWithAuth(`${API_URL}/profile`, {
           method: "PUT",
           body: JSON.stringify(payload),
@@ -250,7 +244,8 @@ export default function ProfileEditPage() {
       }
 
       if (res.ok) {
-        setIsModalOpen(true); // Show modal on success
+        setOriginalPhone(form.phone.trim());
+        setIsModalOpen(true);
       } else {
         const data = await readResponseSafely(res);
         console.error('Update error:', data.error);
@@ -259,7 +254,69 @@ export default function ProfileEditPage() {
     } catch (err) {
       console.error("Profile update failed:", err);
       alert("ไม่สามารถบันทึกข้อมูลได้ กรุณาลองใหม่อีกครั้ง");
+    } finally {
+      setSaving(false);
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const phone = form.phone.trim();
+    const email = form.email.trim();
+
+    if (!THAI_PHONE.test(phone)) {
+      alert("กรุณากรอกเบอร์โทรศัพท์ให้ถูกต้อง (เช่น 0812345678)");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      alert("กรุณากรอกอีเมลให้ถูกต้อง");
+      return;
+    }
+    if (!OCCUPATION_VALUES.has(form.occupation)) {
+      alert("กรุณาเลือกอาชีพ");
+      return;
+    }
+
+    const zip = form.postalCode.trim();
+    if (!/^\d{5}$/.test(zip) || lookupPostalCode(zip).length === 0) {
+      alert("กรุณากรอกรหัสไปรษณีย์ให้ถูกต้อง");
+      return;
+    }
+    if (!form.province || !form.district || !form.subDistrict) {
+      alert("กรุณาเลือกจังหวัด เขต และแขวงจากรหัสไปรษณีย์");
+      return;
+    }
+
+    const needsOtp = phone !== originalPhone.trim() && phone !== otpVerifiedForPhone;
+    if (needsOtp) {
+      const dup = await fetch(`${API_URL}/auth/register/check-phone`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone }),
+      });
+      const dupData = await dup.json().catch(() => ({}));
+      if (!(dup.ok && dupData.ok === true)) {
+        alert(dupData.error || "ไม่สามารถใช้เบอร์โทรศัพท์นี้ได้");
+        return;
+      }
+
+      const res = await fetch(`${API_URL}/auth/register/send-otp`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(data.error || "ไม่สามารถส่ง OTP ได้");
+        return;
+      }
+      setOtp("");
+      setOtpError("");
+      setShowOtpModal(true);
+      return;
+    }
+
+    await saveProfile();
   };
 
   const handleModalClose = () => {
@@ -330,7 +387,7 @@ export default function ProfileEditPage() {
                   type="text"
                   placeholder="ชื่อของคุณ *"
                   name="firstName"
-                  className="w-full py-1 px-2 border rounded-lg bg-white text-xs"
+                  className="w-full py-1 px-2 border rounded-xl bg-white text-xs"
                   value={form.firstName}
                   onChange={(e) => setForm({ ...form, firstName: e.target.value })}
                   required
@@ -342,7 +399,7 @@ export default function ProfileEditPage() {
                   type="text"
                   placeholder="นามสกุลของคุณ *"
                   name="lastName"
-                  className="w-full py-1 px-2 border rounded-lg bg-white text-xs"
+                  className="w-full py-1 px-2 border rounded-xl bg-white text-xs"
                   value={form.lastName}
                   onChange={(e) => setForm({ ...form, lastName: e.target.value })}
                   required
@@ -352,6 +409,7 @@ export default function ProfileEditPage() {
 
             <FormField label="วันเกิด" required>
               <BirthdaySelect
+                roundedClassName="rounded-xl"
                 value={form.dateOfBirth}
                 onChange={(dateOfBirth) =>
                   setForm((prev) => ({ ...prev, dateOfBirth }))
@@ -360,9 +418,9 @@ export default function ProfileEditPage() {
             </FormField>
 
             <FormField label="เพศ" required>
-                <SimpleSelect
+                <ChoiceGroup
+                  label="เพศ"
                   value={form.gender}
-                  placeholder="เลือกเพศ"
                   onChange={(value) => setForm({ ...form, gender: value })}
                   options={[
                     { value: 'MALE', label: 'ชาย' },
@@ -374,32 +432,41 @@ export default function ProfileEditPage() {
 
             <FormField label="เบอร์โทรศัพท์" required>
               <Input
-                disabled
-                type="text"
+                type="tel"
+                inputMode="numeric"
                 placeholder="เบอร์โทรศัพท์ *"
                 name="phone"
-                className="w-full py-1 px-2 border rounded-xl focus:outline-none focus:ring focus:ring-paseo text-xs"
+                className="w-full py-1 px-2 border rounded-xl focus:outline-none focus:ring focus:ring-paseo text-xs bg-white"
                 value={form.phone}
+                onChange={(e) => {
+                  const phone = e.target.value
+                  setForm({ ...form, phone })
+                  if (phone.trim() !== otpVerifiedForPhone) setOtpVerifiedForPhone("")
+                }}
                 required
               />
             </FormField>
 
             <FormField label="อีเมล" required>
               <Input
-                disabled
                 type="email"
                 placeholder="อีเมล *"
                 name="email"
-                className="w-full py-1 px-2 border rounded-xl focus:outline-none focus:ring focus:ring-paseo text-xs"
+                className="w-full py-1 px-2 border rounded-xl focus:outline-none focus:ring focus:ring-paseo text-xs bg-white"
                 value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
                 required
               />
             </FormField>
 
+          </div>
+          
+          
+          <div className="profile-address md:py-6 md:px-6 p-4 rounded-xl bg-gray-50 border border-gray-200 flex flex-col gap-2">
             <FormField label="อาชีพ" required>
-              <SimpleSelect
+              <ChoiceGroup
+                label="อาชีพ"
                 value={form.occupation}
-                placeholder="อาชีพ *"
                 onChange={(value) => setForm({ ...form, occupation: value })}
                 options={[
                   { value: 'STUDENT', label: 'นักศึกษา' },
@@ -413,68 +480,39 @@ export default function ProfileEditPage() {
               />
             </FormField>
 
-          </div>
-          
-          
-          <div className="profile-address md:py-6 md:px-6 p-4 rounded-xl bg-gray-50 border border-gray-200 flex flex-col gap-2">
-            <FormField label="เลือกประเภทที่อยู่" required>
-              <SimpleSelect
-                value={form.residenceType}
-                placeholder="เลือกประเภทที่อยู่ *"
-                onChange={(value) => setForm({ ...form, residenceType: value })}
-                options={[
-                  { value: 'TOWNHOUSE', label: 'ทาวน์เฮาส์' },
-                  { value: 'CONDO', label: 'คอนโด' },
-                  { value: 'SINGLE_HOUSE', label: 'บ้านเดี่ยว' },
-                ]}
+            <FormField label="ที่อยู่ (ไม่บังคับ)">
+              <Input
+                type="text"
+                placeholder="ที่อยู่"
+                name="address"
+                className="w-full py-1 px-2 mb-2 border rounded-xl bg-white focus:outline-none focus:ring focus:ring-paseo text-xs"
+                onChange={(e) => setForm({ ...form, address: e.target.value })}
+                value={form.address}
               />
             </FormField>
-            
-            <div>
-              <FormField label="ที่อยู่" required>
-                <Input
-                  type="text"
-                  placeholder="ที่อยู่ *"
-                  name="address"
-                  className="w-full py-1 px-2 mb-2 border rounded-xl bg-white focus:outline-none focus:ring focus:ring-paseo text-xs"
-                  onChange={(e) => setForm({ ...form, address: e.target.value })}
-                  value={form.address}
-                />
-              </FormField>
 
-              <ThaiAddressSelect
-                  value={{
-                    province: form.province,
-                    district: form.district,
-                    subDistrict: form.subDistrict,
-                    postalCode: form.postalCode,
-                  }}
-                  onChange={(addr) =>
-                    setForm(f => ({
-                      ...f,
-                      ...addr,
-                    }))
-                  }
-                />
-            </div>
+            <PostalCodeAddress
+              value={{
+                province: form.province,
+                district: form.district,
+                subDistrict: form.subDistrict,
+                postalCode: form.postalCode,
+              }}
+              onChange={(addr) =>
+                setForm((f) => ({
+                  ...f,
+                  province: addr.province || "",
+                  district: addr.district || "",
+                  subDistrict: addr.subDistrict || "",
+                  postalCode: addr.postalCode || "",
+                }))
+              }
+            />
           </div>
 
           <div className="profile-other md:py-6 md:px-6 p-4 rounded-xl bg-gray-50 border border-gray-200 flex flex-col gap-2">
-            <FormField label="สาขาที่ทำการสมัคร" required>
-              <SimpleSelect
-                value={form.branchId}
-                placeholder="เลือกสาขาที่ทำการสมัคร *"
-                disabled
-                onChange={() => {}}
-                options={branches.map((b) => ({
-                  value: b.id,
-                  label: b.name,
-                }))}
-              />
-            </FormField>
-
             <div>
-              <p className="text-sm block font-medium pl-2">ความสนใจ</p>
+              <p className="text-sm block font-medium pl-2">ความสนใจ (ไม่บังคับ)</p>
               <div className="flex flex-wrap gap-2">
                 {interests.map((i) => {
                   const selected = form.interests.includes(i.id);
@@ -498,11 +536,65 @@ export default function ProfileEditPage() {
           </div>
           
 
-          <Button type="submit" className="w-full text-white p-3 rounded-xl bg-paseo">
-            บันทึก
+          <Button type="submit" disabled={saving} className="w-full text-white p-3 rounded-xl bg-paseo">
+            {saving ? "กำลังบันทึก..." : "บันทึก"}
           </Button>
         </form>
       </div>
+
+      {showOtpModal && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl p-6 max-w-sm w-full">
+            <h2 className="text-lg font-bold mb-2 text-center">ยืนยันเบอร์โทรศัพท์</h2>
+            <p className="text-sm text-gray-600 text-center mb-4">
+              ส่งรหัส OTP ไปที่ <strong>{form.phone}</strong>
+            </p>
+            <Input
+              placeholder="กรอกรหัส OTP"
+              className="rounded-xl"
+              value={otp}
+              onChange={(e) => {
+                setOtp(e.target.value)
+                setOtpError("")
+              }}
+            />
+            {otpError && (
+              <p className="text-red-500 text-sm mt-2 text-center">{otpError}</p>
+            )}
+            <div className="flex justify-center gap-3 mt-4">
+              <Button
+                type="button"
+                variant="outline"
+                className="bg-gray-200"
+                onClick={() => setShowOtpModal(false)}
+              >
+                ยกเลิก
+              </Button>
+              <Button
+                type="button"
+                className="bg-paseo text-white"
+                onClick={async () => {
+                  const res = await fetch(`${API_URL}/auth/register/verify-otp`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ phone: form.phone.trim(), otp }),
+                  })
+                  const data = await res.json().catch(() => ({}))
+                  if (!res.ok) {
+                    setOtpError(data.error || "OTP ไม่ถูกต้อง")
+                    return
+                  }
+                  setOtpVerifiedForPhone(form.phone.trim())
+                  setShowOtpModal(false)
+                  await saveProfile()
+                }}
+              >
+                ยืนยัน OTP
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {isModalOpen && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center z-50">

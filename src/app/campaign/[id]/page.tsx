@@ -1,24 +1,23 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState } from "react";
 import { useContext } from "react";
 import { AuthContext } from "@/contexts/AuthContext";
 import { fetchWithAuth } from "@/lib/fetchWithAuth"
 import { useParams } from "next/navigation";
-import html2canvas from "html2canvas";
 import FavoriteButton from "@/components/FavoriteButton/page";
-import { PiDotsThreeOutlineLight } from "react-icons/pi";
-import { FaRegCalendarCheck } from "react-icons/fa";
-import { CiBitcoin, CiCalendar } from "react-icons/ci";
+import { CiCalendar } from "react-icons/ci";
 import ShareButton from "@/components/ShareButton/page";
 import Loading from "@/components/loading";
 import Link from "next/link";
 import Image from "next/image";
-import { RiCoupon2Fill } from "react-icons/ri";
 import UserProfile from '@/components/UserProfile/page';
 import HeaderMobile from '@/components/HeaderMobile/page';
-import { IoMdMore } from "react-icons/io";
 import { dateFromBangkokWallClock } from "@/lib/bangkokDate";
+import { couponCardAction, resolveCouponCta } from "@/lib/couponCta";
+import BranchBadge, { BranchLine, branchSummary } from "@/components/branch/BranchBadge";
+import { useMemberBranches } from "@/lib/useMemberBranches";
+import type { BranchRef } from "@/lib/branch-badge";
 import { GiPerspectiveDiceSixFacesRandom } from "react-icons/gi";
 
 type Coupon = {
@@ -31,6 +30,9 @@ type Coupon = {
   endDate: string;
   pointCost?: number;
   pointEarn?: number;
+  redemptionStatus?: string | null;
+  redemptionMessage?: string | null;
+  branches?: BranchRef[];
 };
 
 type Campaign = {
@@ -49,6 +51,7 @@ type Campaign = {
   endDate: string;
   isJoined: boolean;
   coupons: Coupon[];
+  branches?: BranchRef[];
 };
 
 type MiniGameItem = {
@@ -64,6 +67,10 @@ type MiniGameItem = {
   progress?: { checkInCount: number; checkInTarget: number };
 };
 
+function htmlForDisplay(html: string) {
+  return html.replace(/&nbsp;/gi, " ").replace(/\u00a0/g, " ");
+}
+
 export default function CampaignSinglePage() {
   const API_URL = process.env.NEXT_PUBLIC_API_URL!
   const { user } = useContext(AuthContext);
@@ -72,7 +79,7 @@ export default function CampaignSinglePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [miniGames, setMiniGames] = useState<MiniGameItem[]>([]);
-  const captureRef = useRef<HTMLDivElement>(null);
+  const memberBranches = useMemberBranches();
 
   // ✅ ดึงข้อมูล campaign + coupon
   useEffect(() => {
@@ -107,24 +114,6 @@ export default function CampaignSinglePage() {
     };
     fetchMiniGames();
   }, [API_URL, id]);
-
-  // ✅ ฟังก์ชันแคปภาพ
-  const handleCapture = async () => {
-    if (!captureRef.current) return;
-
-    const hiddenEls = captureRef.current.querySelectorAll(".hidden-capture");
-    hiddenEls.forEach((el) => ((el as HTMLElement).style.display = "none"));
-
-    const canvas = await html2canvas(captureRef.current, { scale: 2 });
-    const dataUrl = canvas.toDataURL("image/png");
-
-    const link = document.createElement("a");
-    link.href = dataUrl;
-    link.download = `${campaign?.name || "campaign"}-capture.png`;
-    link.click();
-
-    hiddenEls.forEach((el) => ((el as HTMLElement).style.display = ""));
-  };
 
   if (loading) return <Loading />;
   if (!campaign)
@@ -166,22 +155,24 @@ export default function CampaignSinglePage() {
         <HeaderMobile />
       
         <div
-          ref={captureRef}
-          className="capture relative max-w-2xl mx-auto md:pt-10 md:pb-0 pb-40 md:mb-10 pt-8 md:mt-6 mt-0 bg-white rounded-3xl flex flex-col md:gap-6 gap-4"
+          className="page-enter relative max-w-2xl mx-auto md:pt-10 md:pb-0 pb-safe-page mb-4 md:mb-10 pt-8 md:mt-6 mt-0 bg-white rounded-3xl flex flex-col md:gap-6 gap-4 min-w-0 overflow-x-hidden"
         >
   
           <div className="px-6 md:px-10">
             {campaign.imageUrl &&
-              <Image
-                width={600}
-                height={600}
-                src={campaign.imageUrl} alt={campaign.name}
-                className="w-full h-full object-cover rounded-xl"
-                unoptimized
-                priority
-                placeholder="blur"
-                blurDataURL="/blur-placeholder.jpg"
-              />}
+              <div className="relative">
+                <BranchBadge branches={campaign.branches} allBranches={memberBranches} />
+                <Image
+                  width={600}
+                  height={600}
+                  src={campaign.imageUrl} alt={campaign.name}
+                  className="w-full h-full object-cover rounded-xl"
+                  unoptimized
+                  priority
+                  placeholder="blur"
+                  blurDataURL="/blur-placeholder.jpg"
+                />
+              </div>}
 
             <div className="w-full flex flex-row justify-end px-4 py-2 items-center gap-4">
               {user?.id && (
@@ -195,56 +186,62 @@ export default function CampaignSinglePage() {
                 title={campaign?.name || "Campaign"}
                 linkShare={campaign?.linkShare}
               />
-
-              <button
-                onClick={handleCapture}
-              >
-                <IoMdMore size={24} />
-              </button>
             </div>
   
           </div>
 
-          <div className="px-6 md:px-10">
-            <div className="flex flex-row justify-between align-start px-6">
-              <h1 className="text-sm font-bold text-center">{campaign.name}</h1>
+          <div className="px-6 md:px-10 min-w-0">
+            <div className="flex flex-row justify-between items-start px-6 min-w-0">
+              <h1 className="text-sm font-bold text-center min-w-0 w-full break-words [overflow-wrap:anywhere]">
+                {campaign.name}
+              </h1>
             </div>
           </div>
 
-          <div className="px-4 md:px-10">
-            <div className="flex flex-row justify-between align-start gap-4 bg-paseo-hover md:p-6 p-4 px-4 rounded-xl">
-              <div className="flex flex-col gap-2">
-                <div className="flex flex-row item-center align-center gap-2">
-                  <CiCalendar size={32} />
-                  <p className="text-sm text-black">
+          <div className="px-4 md:px-10 min-w-0">
+            <div className="flex flex-row justify-between items-start gap-4 bg-paseo-hover md:p-6 p-4 px-4 rounded-xl min-w-0">
+              <div className="flex flex-col gap-2 min-w-0 w-full">
+                <div className="flex flex-row items-center gap-2 min-w-0">
+                  <CiCalendar size={32} className="shrink-0" />
+                  <p className="text-sm text-black min-w-0 break-words [overflow-wrap:anywhere]">
                     วันที่ {formatThai(startDate)} - {formatThai(endDate)} นี้
                   </p>
                 </div>
+                <BranchLine branches={campaign.branches} allBranches={memberBranches} />
 
               </div>
   
             </div>
           </div>
 
-          <div className="px-6 md:px-10">
-            <div className="flex flex-col justify-between align-start gap-4">
+          <div className="px-6 md:px-10 min-w-0">
+            <div className="flex flex-col justify-between items-start gap-4 min-w-0 w-full">
               {campaign.description && (
-                <div className="mb-4">
+                <div className="mb-4 min-w-0 w-full overflow-hidden">
                   <span className="text-base font-bold">รายละเอียด</span>
                   <div
-                    className="text-sm prose text-gray-700"
-                    dangerouslySetInnerHTML={{ __html: campaign.description }}
+                    className="text-sm prose max-w-none text-gray-700 break-words [overflow-wrap:anywhere] [&_*]:max-w-full [&_*]:break-words [&_*]:whitespace-normal [&_img]:h-auto"
+                    dangerouslySetInnerHTML={{ __html: htmlForDisplay(campaign.description) }}
                   />
                 </div>
               )}
 
               {campaign.terms && (
-                <div className="mb-4">
+                <div className="mb-4 min-w-0 w-full overflow-hidden">
                   <span className="text-base font-bold">เงื่อนไข</span>
                   <div
-                    className="text-sm prose text-gray-700"
-                    dangerouslySetInnerHTML={{ __html: campaign.terms }}
+                    className="text-sm prose max-w-none text-gray-700 break-words [overflow-wrap:anywhere] [&_*]:max-w-full [&_*]:break-words [&_*]:whitespace-normal [&_img]:h-auto"
+                    dangerouslySetInnerHTML={{ __html: htmlForDisplay(campaign.terms) }}
                   />
+                </div>
+              )}
+
+              {branchSummary(campaign.branches, memberBranches) && (
+                <div className="mb-4 min-w-0 w-full overflow-hidden">
+                  <span className="text-base font-bold">สาขา</span>
+                  <p className="text-sm text-gray-700">
+                    {branchSummary(campaign.branches, memberBranches)}
+                  </p>
                 </div>
               )}
 
@@ -315,23 +312,29 @@ export default function CampaignSinglePage() {
                       else if (now >= startDate && now <= endDate) status = "กำลังจัด";
                       else if (now > endDate) status = "สิ้นสุดแล้ว";
                     }
+                    const cta = couponCardAction(
+                      resolveCouponCta(coupon, { status }),
+                      coupon.pointCost,
+                      coupon.redemptionStatus
+                    );
 
               return (
                 <div className="embla__slide_campaign relative w-full" key={coupon.id}>
 
                   <Link
                     href={`/coupon/${coupon.id}`}
-                    className="w-full h-full flex flex-row p-0 rounded-xl overflow-hidden transition"
+                    className="paseo-press w-full h-full flex flex-row p-0 rounded-xl overflow-hidden"
                   >
                     <div className="relative w-full h-full flex flex-col">
                       <div className="relative w-full h-full flex flex-col">
-                        <div className="w-full aspect-square rounded-xl overflow-hidden p-3 bg-gray-100">
+                        <div className="paseo-card-image relative w-full aspect-square overflow-hidden p-3 bg-gray-100">
+                          <BranchBadge branches={coupon.branches} allBranches={memberBranches} />
                           <Image
                             src={coupon.imageUrl || "/main/no-image.png"}
                             alt={coupon.name}
                             width={300}
                             height={300}
-                            className="w-full h-full rounded-xl"
+                            className="paseo-press-image w-full h-full rounded-xl"
                             unoptimized
                             priority
                             placeholder="blur"
@@ -339,28 +342,24 @@ export default function CampaignSinglePage() {
                           />
                         </div>
                     
-                        <div className="w-full rounded-xl flex flex-col gap-2 p-2 bg-gray-100">
+                        <div className="paseo-card-body w-full flex flex-col gap-2 p-2 bg-gray-100">
 
-                          <div className="w-full px-1" style={{ minHeight: "2rem" }}>
-                            <h3 className="text-xs font-semibold line-clamp-3 leading-4 text-center">
-                              {coupon.name.length > 40 ? coupon.name.substring(0, 40) + "..." : coupon.name}
-                            </h3>
-                          </div>
+                          <h3 className="paseo-card-title text-xs font-semibold leading-4">
+                            {coupon.name}
+                          </h3>
                                             
+                          {!cta.hidden && (
                           <button
-                            className={`py-1 w-full rounded-full text-xs md:text-sm font-bold flex flex-row items-center justify-center gap-2 hover:text-black ${
-                            status === "สิ้นสุดแล้ว"
+                            className={`py-1 w-full rounded-full text-xs md:text-sm font-bold flex flex-row items-center justify-center gap-2 ${
+                            cta.disabled
                               ? "bg-gray-300 text-gray-600 cursor-not-allowed"
                               : "bg-paseo text-white"
                             }`}
-                            disabled={status === "สิ้นสุดแล้ว"}
+                            disabled={cta.disabled}
                           >
-                            {status === "สิ้นสุดแล้ว"
-                              ? "สิ้นสุดแล้ว"
-                              : Number(coupon.pointCost) === 0
-                              ? "รับสิทธิ์"
-                              : `${coupon.pointCost} พอยท์`}
+                            {cta.label}
                           </button>
+                          )}
                         </div>
                       </div>
 

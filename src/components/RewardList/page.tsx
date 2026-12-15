@@ -7,6 +7,10 @@ import Image from "next/image";
 import useEmblaCarousel from "embla-carousel-react";
 import Loading from "@/components/loading";
 import { RiMegaphoneLine } from "react-icons/ri";
+import { dateFromBangkokWallClock } from "@/lib/bangkokDate";
+import BranchBadge from "@/components/branch/BranchBadge";
+import { useMemberBranches } from "@/lib/useMemberBranches";
+import type { BranchRef } from "@/lib/branch-badge";
 
 type Reward = {
   id: string;
@@ -18,7 +22,12 @@ type Reward = {
   pointCost: string;
   participantCount: number;
   joined?: boolean;
+  branches?: BranchRef[];
 };
+
+function isRewardEnded(endDate: string): boolean {
+  return new Date() > dateFromBangkokWallClock(endDate);
+}
 
 export default function RewardList({
   shopId,
@@ -31,6 +40,7 @@ export default function RewardList({
   const [rewards, setRewards] = useState<Reward[]>([]);
   const [loading, setLoading] = useState(true);
   const [emblaRef, emblaApi] = useEmblaCarousel();
+  const memberBranches = useMemberBranches();
 
   useEffect(() => {
     const fetchRewards = async () => {
@@ -53,9 +63,11 @@ export default function RewardList({
 
   if (loading) return <Loading />;
 
-  if (!rewards.length && hideWhenEmpty) return null;
+  const visibleRewards = rewards.filter((r) => !isRewardEnded(r.endDate));
 
-  if (!rewards.length) {
+  if (!visibleRewards.length && hideWhenEmpty) return null;
+
+  if (!visibleRewards.length) {
     return (
       <div className="p-0 max-w-5xl mx-auto mb-6">
         <div className="flex flex-row items-end justify-between mb-3">
@@ -95,7 +107,7 @@ export default function RewardList({
       <section className="embla_post">
         <div className="embla__viewport_post rounded-lg" ref={emblaRef}>
           <div className="embla__container_post">
-            {rewards.map((r) => {
+            {visibleRewards.map((r) => {
               const startDate = new Date(r.startDate);
               const endDate = new Date(r.endDate);
               const now = new Date();
@@ -114,17 +126,18 @@ export default function RewardList({
                   <Link
                     key={r.id}
                     href={`/reward/${r.id}`}
-                    className="w-full h-full flex flex-row p-0 rounded-xl overflow-hidden transition"
+                    className="paseo-press w-full h-full flex flex-row p-0 rounded-xl overflow-hidden"
                   >
                     <div className="relative w-full h-full flex flex-col shadow-lg">
                       <div className="relative w-full h-full flex flex-col">
-                        <div className="w-full aspect-square rounded-xl overflow-hidden p-3 bg-gray-100">
+                        <div className="paseo-card-image relative w-full aspect-square overflow-hidden p-3 bg-gray-100">
+                          <BranchBadge branches={r.branches} allBranches={memberBranches} />
                           <Image
                             src={r.imageUrl || "/main/no-image.png"}
                             alt={r.name}
                             width={300}
                             height={300}
-                            className="w-full h-full rounded-xl"
+                            className="paseo-press-image w-full h-full rounded-xl"
                             unoptimized
                             priority
                             placeholder="blur"
@@ -132,13 +145,11 @@ export default function RewardList({
                           />
                         </div>
 
-                        <div className="w-full rounded-xl flex flex-col gap-2 p-2 bg-gray-100">
+                        <div className="paseo-card-body w-full flex flex-col gap-2 p-2 bg-gray-100">
 
-                          <div className="w-full px-1" style={{ minHeight: "3rem" }}>
-                            <h3 className="text-xs font-semibold line-clamp-2 leading-4 text-center">
-                              {r.name}
-                            </h3>
-                          </div>
+                          <h3 className="paseo-card-title text-xs font-semibold leading-4">
+                            {r.name}
+                          </h3>
 
                           <button
                             className={`py-1 w-full rounded-full text-xs md:text-sm font-bold flex flex-row items-center justify-center gap-2 hover:text-black ${

@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@config "../../tailwind.config.js";
+@config "../tailwind.config.js";
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
@@ -159,6 +159,37 @@ html, body {
     env(safe-area-inset-bottom, 0px),
     var(--safe-area-inset-bottom, 0px)
   );
+}
+
+/* หน้า detail ที่ไม่มี navbar ล่าง: กันเนื้อหาชิด Android navigation bar */
+@media (max-width: 767px) {
+  .pb-safe-page {
+    padding-bottom: max(
+      1rem,
+      env(safe-area-inset-bottom, 0px),
+      var(--safe-area-inset-bottom, 0px)
+    );
+  }
+
+  /* แถบปุ่ม fixed: คงระยะเดิม 1.5rem แล้วบวกความสูงแถบระบบ */
+  .pb-safe-action {
+    padding-bottom: calc(
+      1.5rem + max(
+        env(safe-area-inset-bottom, 0px),
+        var(--safe-area-inset-bottom, 0px)
+      )
+    );
+  }
+
+  /* เนื้อหาที่เลื่อนได้ต้องลอยพ้นแถบปุ่ม fixed และแถบระบบ */
+  .pb-safe-clear-action {
+    padding-bottom: calc(
+      8rem + max(
+        env(safe-area-inset-bottom, 0px),
+        var(--safe-area-inset-bottom, 0px)
+      )
+    );
+  }
 }
 
 .embla {
@@ -517,4 +548,200 @@ li {
 
 .profile-card-1, .profile-card-2 {
   z-index: 3;
+}
+
+:root {
+  --motion-fast: 120ms;
+  --motion-normal: 200ms;
+  --motion-smooth: 300ms;
+  --motion-page: 300ms;
+  --motion-entrance: 400ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.embla__container {
+  touch-action: pan-y pinch-zoom;
+}
+
+.paseo-card-image {
+  border-left: solid 1px #ddd;
+  border-top: solid 1px #ddd;
+  border-right: solid 1px #ddd;
+  border-bottom: 0;
+  border-radius: 0.75rem 0.75rem 0 0;
+}
+
+.paseo-card-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  border-left: solid 1px #ddd;
+  border-right: solid 1px #ddd;
+  border-bottom: solid 1px #ddd;
+  border-top: dotted 2px #ddd;
+  border-radius: 0 0 0.75rem 0.75rem;
+  margin-top: -1px;
+}
+
+.paseo-card-body > button {
+  margin-top: auto;
+}
+
+.paseo-card-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  flex-shrink: 0;
+  min-height: 2rem;
+  line-height: 1rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.paseo-choice {
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    transform 150ms var(--ease-out);
+  touch-action: manipulation;
+}
+
+.paseo-choice[data-selected="true"] {
+  background: #f1f8e5;
+  border: 2px solid #86b82f;
+  box-shadow: 0 2px 6px rgba(134, 184, 47, 0.18);
+}
+
+.paseo-choice:focus-visible {
+  outline: 2px solid #86b82f;
+  outline-offset: 2px;
+}
+
+.paseo-choice-press:active {
+  transform: scale(0.98);
+}
+
+.paseo-choice-press:focus-visible {
+  outline: 2px solid #86b82f;
+  outline-offset: 2px;
+}
+
+.paseo-press {
+  touch-action: manipulation;
+  transition: transform var(--motion-normal) var(--ease-out), box-shadow var(--motion-normal) var(--ease-out);
+}
+
+.paseo-press-image {
+  transition: transform var(--motion-normal) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .paseo-choice:not([data-selected="true"]):hover,
+  .group:hover .paseo-choice:not([data-selected="true"]) {
+    background: #f7faf0;
+    border-color: #a3cf42;
+    box-shadow: 0 2px 6px rgba(163, 207, 66, 0.2);
+  }
+
+  .paseo-press:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 10px 24px rgba(17, 24, 39, 0.08);
+  }
+
+  .paseo-press:hover .paseo-press-image {
+    transform: scale(1.03);
+  }
+}
+
+.paseo-press:active {
+  transform: scale(0.98);
+}
+
+.btn-main {
+  transition: background-color var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out);
+}
+
+.btn-main:hover {
+  background: #688e22;
+}
+
+.btn-main:active {
+  transform: scale(0.97);
+}
+
+.btn-disable {
+  cursor: not-allowed;
+}
+
+.paseo-spinner {
+  width: 0.9rem;
+  height: 0.9rem;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  border-top-color: #fff;
+  border-radius: 999px;
+  animation: paseo-spin 700ms linear infinite;
+  flex: none;
+}
+
+.paseo-shimmer {
+  background: linear-gradient(90deg, #ececec 25%, #f7f7f7 37%, #ececec 63%);
+  background-size: 400% 100%;
+  animation: paseo-shimmer 1.4s ease-in-out infinite;
+}
+
+.page-enter {
+  animation: page-enter var(--motion-page) var(--ease-out);
+}
+
+.paseo-stagger > * {
+  animation: page-enter var(--motion-entrance) var(--ease-out) both;
+}
+
+.paseo-stagger > *:nth-child(2) { animation-delay: 40ms; }
+.paseo-stagger > *:nth-child(3) { animation-delay: 80ms; }
+.paseo-stagger > *:nth-child(4) { animation-delay: 120ms; }
+.paseo-stagger > *:nth-child(5) { animation-delay: 160ms; }
+.paseo-stagger > *:nth-child(6) { animation-delay: 200ms; }
+.paseo-stagger > *:nth-child(n + 7) { animation-delay: 240ms; }
+
+@keyframes paseo-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes paseo-shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: 0 0; }
+}
+
+@keyframes page-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paseo-press,
+  .paseo-press-image,
+  .paseo-choice,
+  button,
+  .btn-main,
+  .page-enter,
+  .paseo-stagger > *,
+  .paseo-shimmer,
+  .paseo-spinner {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .paseo-press:hover,
+  .paseo-press:active,
+  .paseo-press:hover .paseo-press-image,
+  .paseo-choice-press:active,
+  .btn-main:active {
+    transform: none !important;
+  }
 }

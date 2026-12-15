@@ -14,12 +14,45 @@ export default function HomeClient() {
 
   useEffect(() => {
     if (loading) return;
+    let cancelled = false;
 
-    setChecked(true);
+    const settle = async () => {
+      const [{ initLiff }, destination] = await Promise.all([
+        import("@/lib/liff-client"),
+        import("@/lib/auth-destination"),
+      ]);
+      const ready = window.location.search ? await initLiff() : false;
+      if (cancelled) return;
 
-    if (!user) {
-      router.replace("/auth/login");
-    }
+      const dest = destination.resolveAuthDestination({
+        search: window.location.search,
+        pathname: window.location.pathname,
+        storage: localStorage,
+        liffReady: ready,
+      });
+
+      if (dest !== "/") {
+        if (user) {
+          destination.consumeAuthDestination(localStorage);
+          window.location.replace(dest);
+          return;
+        }
+        router.replace(destination.loginUrlForPath(dest));
+        return;
+      }
+
+      localStorage.removeItem(destination.LIFF_LOGIN_ATTEMPT_KEY);
+      setChecked(true);
+
+      if (!user) {
+        router.replace("/auth/login");
+      }
+    };
+
+    void settle();
+    return () => {
+      cancelled = true;
+    };
   }, [user, loading, router]);
 
   if (!checked) return <Loading />;

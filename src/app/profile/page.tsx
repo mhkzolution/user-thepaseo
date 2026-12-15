@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { fetchWithAuth } from "@/lib/fetchWithAuth"
+import { loginUrlForPath } from "@/lib/auth-destination"
 import ProfileClient from "./profile-client";
 
 export default function ProfilePage() {
@@ -18,14 +19,14 @@ export default function ProfilePage() {
         const res = await fetchWithAuth(`${API_URL}/me`);
 
         if (!res.ok) {
-          router.push("/auth/login")
+          router.push(loginUrlForPath(`${window.location.pathname}${window.location.search}`))
           return
         }
 
         const data = await res.json()
         setUser(data.user)
       } catch {
-        router.push("/auth/login")
+        router.push(loginUrlForPath(`${window.location.pathname}${window.location.search}`))
       } finally {
         setLoading(false)
       }

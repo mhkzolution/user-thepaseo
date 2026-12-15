@@ -65,15 +65,12 @@ const MenuProfile = () => {
             <Link
               key={item.path}
               href={item.path}
-              className="w-full flex flex-col items-center gap-2 transition"
+              aria-current={isActive ? "page" : undefined}
+              className="paseo-choice-press group w-full flex flex-col items-center gap-2"
             >
               <div
-                className={`md:w-full md:h-16 w-full h-14 p-2 rounded-xl flex items-center justify-center border transition
-                ${
-                  isActive
-                    ? "bg-gray-50 border-paseo-dark"
-                    : "bg-white border-gray-200"
-                }`}
+                data-selected={isActive}
+                className="paseo-choice md:w-full md:h-16 w-full h-14 p-2 rounded-xl flex items-center justify-center"
               >
                 <Image
                   src={item.icon}
@@ -86,7 +83,7 @@ const MenuProfile = () => {
                 />
               </div>
 
-              <span className="text-xs font-medium text-center leading-tight line-clamp-1">
+              <span className={`text-xs font-semibold text-center leading-tight line-clamp-1 ${isActive ? "text-paseo-dark" : "text-gray-900"}`}>
                 {item.label}
               </span>
             </Link>

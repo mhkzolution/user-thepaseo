@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { fetchWithAuth } from "@/lib/fetchWithAuth"
 import Image from "next/image";
 import Loading from "@/components/loading";
+import RedeemCodeTabs from "@/components/coupon/RedeemCodeTabs";
 
 export default function RewardDetailPage() {
   const API_URL = process.env.NEXT_PUBLIC_API_URL!
@@ -82,12 +83,7 @@ export default function RewardDetailPage() {
 
             {/* รหัส Redeem */}
             <div className="px-4 pt-0 md:px-10 md:pt-0">
-                <div className="bg-gray-50 border rounded-xl p-4 text-center">
-                    <p className="text-gray-500 text-sm mb-1">รหัสสำหรับใช้รางวัล</p>
-                    <p className="text-3xl font-bold tracking-widest">
-                    {reward.redeemCode || "ไม่มีรหัส"}
-                    </p>
-                </div>
+                <RedeemCodeTabs redeemCode={reward.redeemCode} label="รหัสสำหรับใช้รางวัล" />
             </div>
 
             <div className="p-4 md:p-10">
@@ -162,11 +158,7 @@ export default function RewardDetailPage() {
     
       {/* Modal ยืนยัน */}
       {showModal && (
-        <div
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
-              style={{ backdropFilter: "blur(2px)" }}
-            >
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-2">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
             <div className="bg-white rounded-xl shadow-lg p-6 w-80 space-y-4 text-center">
               <h2 className="text-xl font-bold">ยืนยันการใช้รางวัล</h2>
               <p className="text-sm text-gray-600">
@@ -189,17 +181,12 @@ export default function RewardDetailPage() {
                 </button>
               </div>
             </div>
-          </div>
         </div>
       )}
 
       {/* ข้อความสำเร็จ */}
       {showModal && success && (
-        <div
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
-              style={{ backdropFilter: "blur(2px)" }}
-            >
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-2">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
             <div className="bg-white p-6 rounded-xl shadow-md max-w-sm w-full text-center">
             <h2 className="text-lg font-semibold mb-2">{success}</h2>
             <p className="text-gray-600 mb-4">คุณสามารถกลับไปยังหน้ารายการรางวัลได้</p>
@@ -210,7 +197,6 @@ export default function RewardDetailPage() {
                 ตกลง
             </button>
             </div>
-        </div>
         </div>
         )}
     </>

@@ -8,6 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "test": "node --import ./scripts/register-ts-resolver.mjs --test --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON src/lib/auth-destination.test.ts src/lib/search-ui.test.ts src/lib/search-client.test.ts src/lib/search-page.test.ts",
     "docker:image": "docker build -t member.thepaso.co.th . && docker container rm member.thepaso.co.th",
     "docker:run": "docker run -it -p 80:3000 --name member.thepaso.co.th member.thepaso.co.th:latest",
     "docker:start": "docker start -i member.thepaso.co.th"

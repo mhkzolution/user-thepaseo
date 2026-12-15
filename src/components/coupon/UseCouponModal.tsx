@@ -10,9 +10,15 @@ interface UseCouponModalProps {
   show: boolean;
   onClose: () => void;
   userCouponId: string | null;
+  initialRedeemCode?: string | null;
 }
 
-export default function UseCouponModal({ show, onClose, userCouponId }: UseCouponModalProps) {
+export default function UseCouponModal({
+  show,
+  onClose,
+  userCouponId,
+  initialRedeemCode = null,
+}: UseCouponModalProps) {
   const API_URL =
     process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ||
     "https://admin.thepaseo.co.th/api";
@@ -110,120 +116,110 @@ export default function UseCouponModal({ show, onClose, userCouponId }: UseCoupo
 
   if (!show) return null;
 
-  // ✅ Overlay หลักของ Modal
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs overlay p-4"
-    >
-    <div className="fixed inset-0 z-50 bg-black/60 flex items-start justify-center overflow-y-auto pt-0 md:pb-0 pb-0">
-        <div className="bg-white max-w-2xl w-full shadow-lg animate-fade-in rounded-b-3xl">
-        {error && <p className="text-center p-6 text-red-500">{error}</p>}
+    <>
+      <div className="fixed inset-0 z-[90] overflow-y-auto overscroll-contain bg-black/50">
+        <div className="relative mx-auto min-h-full w-full max-w-2xl bg-white pb-28">
+          {loading && !coupon && !initialRedeemCode && (
+            <p className="p-6 text-center text-sm text-gray-500">กำลังโหลดรหัสคูปอง...</p>
+          )}
+          {error && <p className="text-center p-6 text-red-500">{error}</p>}
 
-        {coupon && (
-          <div className="relative overflow-hidden">
-            <button
+          {(coupon || initialRedeemCode) && (
+            <div className="relative">
+              <button
                 onClick={onClose}
-                className="absolute md:top-10 top-6 md:right-10 right-6 blur2 border border-gray-300 h-8 w-8 rounded-full text-xl font-bold"
-            >
+                className="absolute top-6 right-6 z-10 h-8 w-8 rounded-full border border-gray-300 text-xl font-bold md:top-10 md:right-10"
+              >
                 X
-            </button>
-            
-            {/* ✅ Redeem Code — Code / Barcode / QR tabs */}
-            <div className="px-4 pt-4 md:pt-8 md:px-8">
-              <RedeemCodeTabs redeemCode={coupon.redeemCode} />
-            </div>
+              </button>
 
-            
+              <div className="px-4 pt-4 md:px-8 md:pt-8">
+                <RedeemCodeTabs redeemCode={coupon?.redeemCode || initialRedeemCode} />
+              </div>
 
-            {/* ✅ รูป */}
-            <div className="p-4 md:p-8">
-              {coupon.coupon?.imageUrl && (
-                <Image
-                  width={600}
-                  height={600}
-                  src={coupon.coupon.imageUrl}
-                  alt={coupon.coupon.name}
-                  className="w-full h-full object-cover rounded-xl"
-                  unoptimized
-                  priority
-                  placeholder="blur"
-                  blurDataURL="/blur-placeholder.jpg"
-                />
-              )}
-            </div>
-
-            {/* ✅ รายละเอียด */}
-            <div className="p-4 px-4 pt-0 md:px-8 md:pt-0">
-                    <div className="flex flex-col justify-between align-start gap-4 bg-white p-4 rounded-lg pb-10 md:mb-0 mb-0">
-                {coupon.coupon?.expiresAt && (
-                  <p className="text-sm text-gray-500">
-                    หมดอายุ:{" "}
-                    {new Date(coupon.coupon.expiresAt).toLocaleDateString("th-TH")}
-                  </p>
+              <div className="p-4 md:p-8">
+                {coupon?.coupon?.imageUrl && (
+                  <Image
+                    width={600}
+                    height={600}
+                    src={coupon.coupon.imageUrl}
+                    alt={coupon.coupon.name}
+                    className="h-auto w-full rounded-xl object-cover"
+                    unoptimized
+                    priority
+                    placeholder="blur"
+                    blurDataURL="/blur-placeholder.jpg"
+                  />
                 )}
+              </div>
 
-                <h1 className="text-sm font-bold">{coupon.coupon?.name}</h1>
+              <div className="px-4 pt-0 md:px-8">
+                <div className="flex flex-col items-start gap-4 rounded-lg bg-white p-4">
+                  {coupon?.coupon?.expiresAt && (
+                    <p className="text-sm text-gray-500">
+                      หมดอายุ:{" "}
+                      {new Date(coupon.coupon.expiresAt).toLocaleDateString("th-TH")}
+                    </p>
+                  )}
 
-                {coupon.coupon?.description && (
-                  <div className="mb-4">
+                  {coupon?.coupon?.name && (
+                    <h1 className="text-sm font-bold">{coupon.coupon.name}</h1>
+                  )}
+
+                  {coupon?.coupon?.description && (
                     <div
-                      className="text-sm prose text-gray-700"
-                      dangerouslySetInnerHTML={{ __html: coupon.coupon?.description }}
+                      className="prose max-w-none text-sm text-gray-700"
+                      dangerouslySetInnerHTML={{ __html: coupon.coupon.description }}
                     />
-                  </div>
-                )}
-
-                
+                  )}
+                </div>
               </div>
             </div>
-
-            {/* ✅ ปุ่มกดใช้คูปอง */}
-            <div className="md:relative md:bottom-0 md:border-0 md:rounded-xl fixed bottom-0 max-w-2xl mx-auto bg-white w-full p-4 md:p-6 border rounded-t-xl">
-              {!coupon.used && (
-                <button
-                  onClick={() => setShowConfirm(true)}
-                  className="btn-main w-full"
-                >
-                  กดใช้คูปองนี้
-                </button>
-              )}
-              {coupon.used && (
-                <p className="text-center text-green-600 font-medium">
-                  ✅ ใช้แล้วเมื่อ{" "}
-                  {coupon.usedAt
-                    ? new Date(coupon.usedAt).toLocaleString("th-TH")
-                    : "ไม่ทราบเวลา"}
-                </p>
-              )}
-            </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
-      
 
-      {/* ✅ Modal ยืนยันใช้คูปอง */}
+      {coupon && (
+        <div className="fixed bottom-0 left-0 right-0 z-[95] mx-auto w-full max-w-2xl border-t bg-white p-4 pb-safe-action md:p-6">
+            {!coupon.used && (
+              <button
+                onClick={() => setShowConfirm(true)}
+                className="btn-main w-full"
+              >
+                กดใช้คูปองนี้
+              </button>
+            )}
+            {coupon.used && (
+              <p className="text-center font-medium text-green-600">
+                ✅ ใช้แล้วเมื่อ{" "}
+                {coupon.usedAt
+                  ? new Date(coupon.usedAt).toLocaleString("th-TH")
+                  : "ไม่ทราบเวลา"}
+              </p>
+            )}
+          </div>
+      )}
+
       {showConfirm && (
-        <div
-          className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-40 z-[60]"
-          style={{ backdropFilter: "blur(2px)" }}
-        >
-          <div className="bg-white rounded-xl p-6 w-80 space-y-4 text-center">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 px-4">
+          <div className="w-80 space-y-4 rounded-xl bg-white p-6 text-center">
             <h2 className="text-xl font-bold">ยืนยันการใช้คูปอง</h2>
             <p className="text-sm text-gray-600">
               เมื่อกดยืนยันแล้วจะไม่สามารถย้อนกลับได้
             </p>
 
-            <div className="flex gap-2 justify-center mt-4">
+            <div className="mt-4 flex justify-center gap-2">
               <button
                 onClick={() => setShowConfirm(false)}
-                className="px-4 py-2 border rounded-lg text-gray-600 hover:bg-gray-100"
+                className="rounded-lg border px-4 py-2 text-gray-600 hover:bg-gray-100"
               >
                 ยกเลิก
               </button>
               <button
                 onClick={handleUseCoupon}
                 disabled={usingCoupon}
-                className="px-4 py-2 bg-paseo text-white rounded-lg hover:bg-paseo-dark"
+                className="rounded-lg bg-paseo px-4 py-2 text-white hover:bg-paseo-dark"
               >
                 {usingCoupon ? "กำลังใช้..." : "ยืนยันใช้คูปอง"}
               </button>
@@ -232,28 +228,23 @@ export default function UseCouponModal({ show, onClose, userCouponId }: UseCoupo
         </div>
       )}
 
-      {/* ✅ Modal หลังใช้สำเร็จ */}
       {successMessage && (
-        <div
-          className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-40 z-[70]"
-          style={{ backdropFilter: "blur(2px)" }}
-        >
-          <div className="bg-white p-6 rounded-xl max-w-sm w-full text-center">
-            <h2 className="text-lg font-semibold mb-2">{successMessage}</h2>
-            <p className="text-gray-600 mb-4">
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40 px-4">
+          <div className="w-full max-w-sm rounded-xl bg-white p-6 text-center">
+            <h2 className="mb-2 text-lg font-semibold">{successMessage}</h2>
+            <p className="mb-4 text-gray-600">
               คุณสามารถกลับไปยังหน้าคูปองของคุณได้
             </p>
 
             <button
               onClick={handleSuccessClose}
-              className="px-4 py-2 rounded-lg bg-paseo text-white font-semibold hover:bg-paseo-dark transition"
+              className="rounded-lg bg-paseo px-4 py-2 font-semibold text-white transition hover:bg-paseo-dark"
             >
               ตกลง
             </button>
           </div>
         </div>
       )}
-    </div>
-    </div>
+    </>
   );
 }

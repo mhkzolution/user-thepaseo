@@ -9,6 +9,8 @@ import { AuthContext } from "@/contexts/AuthContext";
 import { RiCoupon2Fill, RiCoupon2Line, RiCoupon5Line } from "react-icons/ri";
 import { TbBorderAll } from "react-icons/tb";
 import Loading from "@/components/loading";
+import { fetchWithAuth } from "@/lib/fetchWithAuth";
+import { couponCardAction, resolveCouponCta } from "@/lib/couponCta";
 
 type Coupon = {
   id: string;
@@ -18,6 +20,8 @@ type Coupon = {
   startDate: string;
   endDate: string;
   pointCost: string;
+  redemptionStatus?: string | null;
+  redemptionMessage?: string | null;
 };
 
 type Reward = {
@@ -44,9 +48,7 @@ export default function CouponRewardList() {
     const fetchData = async () => {
       try {
         // Fetch coupons
-        const couponRes = await fetch(`${API_URL}/coupon`, {
-          credentials: "include",
-        });
+        const couponRes = await fetchWithAuth(`${API_URL}/coupon`);
         if (!couponRes.ok) throw new Error("Failed to fetch coupons");
         const couponData = await couponRes.json();
         setCoupons(couponData);
@@ -147,6 +149,28 @@ export default function CouponRewardList() {
           } else if (now > endDate) {
             status = "สิ้นสุดแล้ว";
           }
+          const cta =
+            r.type === "coupon"
+              ? couponCardAction(
+                  resolveCouponCta(
+                    {
+                      redemptionStatus:
+                        "redemptionStatus" in r && typeof r.redemptionStatus === "string"
+                          ? r.redemptionStatus
+                          : null,
+                      redemptionMessage:
+                        "redemptionMessage" in r && typeof r.redemptionMessage === "string"
+                          ? r.redemptionMessage
+                          : null,
+                    },
+                    { status }
+                  ),
+                  r.pointCost,
+                  "redemptionStatus" in r && typeof r.redemptionStatus === "string"
+                    ? r.redemptionStatus
+                    : null
+                )
+              : null;
 
           const dateOptions: Intl.DateTimeFormatOptions = {
             year: "numeric",
@@ -213,21 +237,27 @@ export default function CouponRewardList() {
                   </div>
 
                   <div className="w-full flex flex-col gap-2 p-4 bg-gray-100 rounded-b-2xl border-t-2 border-black border-dotted">
+                    {cta?.hidden ? null : (
                     <button
-                      className={`py-1 w-full rounded-full text-sm font-bold flex flex-row align-center justify-center gap-2 hover:bg-paseo-hover hover:text-black ${
-                        status === "สิ้นสุดแล้ว"
+                      className={`py-1 w-full rounded-full text-sm font-bold flex flex-row align-center justify-center gap-2 ${
+                        (cta ? cta.disabled : status !== "กำลังจัด")
                           ? "bg-gray-300 text-gray-600 cursor-not-allowed"
                           : "bg-paseo text-white"
                       }`}
-                      disabled={status === "สิ้นสุดแล้ว"}
+                      disabled={cta ? cta.disabled : status !== "กำลังจัด"}
                     >
                       <RiCoupon2Fill size={20} />
-                      {status === "สิ้นสุดแล้ว"
+                      {cta
+                        ? cta.label
+                        : status === "สิ้นสุดแล้ว"
                         ? "สิ้นสุดแล้ว"
+                        : status === "กำลังจะจัด"
+                        ? "ยังไม่เริ่ม"
                         : Number(r.pointCost) === 0
                         ? "รับสิทธิ์"
                         : `ใช้ ${r.pointCost} พอยท์`}
                     </button>
+                    )}
                   </div>
                 </div>
               </Link>

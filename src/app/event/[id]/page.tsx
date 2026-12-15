@@ -1,22 +1,21 @@
 "use client";
 
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { useParams } from "next/navigation";
 import { useContext } from "react";
 import { AuthContext } from "@/contexts/AuthContext";
 import { fetchWithAuth } from "@/lib/fetchWithAuth";
 import Image from "next/image";
-import html2canvas from "html2canvas";
 import FavoriteButton from "@/components/FavoriteButton/page";
-import { PiDotsThreeOutlineLight } from "react-icons/pi";
 import { CiCalendar } from "react-icons/ci";
-import { CiBitcoin } from "react-icons/ci";
-import { IoMdMore } from "react-icons/io";
 import HeaderMobile from '@/components/HeaderMobile/page';
 import ShareButton from "@/components/ShareButton/page";
 import Loading from "@/components/loading";
 import UserProfile from '@/components/UserProfile/page';
 import { dateFromBangkokWallClock } from "@/lib/bangkokDate";
+import BranchBadge, { BranchLine, branchSummary } from "@/components/branch/BranchBadge";
+import { useMemberBranches } from "@/lib/useMemberBranches";
+import type { BranchRef } from "@/lib/branch-badge";
 
 type Event = {
   id: string;
@@ -33,6 +32,7 @@ type Event = {
   startDate: string;
   endDate: string;
   isJoined: boolean;
+  branches?: BranchRef[];
 };
 
 export default function EventSinglePage() {
@@ -46,7 +46,7 @@ export default function EventSinglePage() {
   const [pointBalance, setPointBalance] = useState(0);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
 
-  const captureRef = useRef<HTMLDivElement>(null);
+  const memberBranches = useMemberBranches();
 
   // ✅ โหลดพอยท์ของ user
   const fetchBalance = useCallback(async () => {
@@ -145,20 +145,6 @@ export default function EventSinglePage() {
     }
   };
 
-  // ✅ แคปภาพ
-  const handleCapture = async () => {
-    if (!captureRef.current) return;
-    const hiddenEls = captureRef.current.querySelectorAll(".hidden-capture");
-    hiddenEls.forEach((el) => ((el as HTMLElement).style.display = "none"));
-    const canvas = await html2canvas(captureRef.current, { scale: 2 });
-    const dataUrl = canvas.toDataURL("image/png");
-    const link = document.createElement("a");
-    link.href = dataUrl;
-    link.download = `${event?.name}-capture.png`;
-    link.click();
-    hiddenEls.forEach((el) => ((el as HTMLElement).style.display = ""));
-  };
-
   if (loading) return <Loading />;
   if (!event)
     return (
@@ -179,7 +165,8 @@ export default function EventSinglePage() {
   const isNotStartedYet = hasValidSchedule && now < startDate;
   const isExpired = hasValidSchedule && endDate < now;
   const isFull = event.quantity && event.joinedCount >= event.quantity;
-  const insufficientPoints = event.pointCost > pointBalance;
+  const insufficientPoints = Number(event.pointCost) > 0 && event.pointCost > pointBalance;
+  const eventDefinesPoints = Number(event.pointCost) > 0 || Number(event.pointEarn) > 0;
   const canJoin = !event.isJoined && !isFull && !isExpired && !insufficientPoints;
 
   const monthNames = [
@@ -274,9 +261,16 @@ export default function EventSinglePage() {
         {/* INFO */}
         <div className="flex flex-col gap-0">
 
-          <p className="md:text-sm text-xs text-black">
-            พอยท์ของคุณ : <b>{pointBalance}</b> พอยท์
-          </p>
+          {eventDefinesPoints && (
+            <p className="md:text-sm text-xs text-black">
+              พอยท์ของคุณ : <b>{pointBalance}</b> พอยท์
+            </p>
+          )}
+          {branchSummary(event.branches, memberBranches) && (
+            <p className="text-xs text-black">
+              สาขา : {branchSummary(event.branches, memberBranches)}
+            </p>
+          )}
 
           {message && (
             <span className="md:text-sm text-xs text-red-500">{message}</span>
@@ -289,7 +283,7 @@ export default function EventSinglePage() {
           onClick={() => {
             if (!disabled) setShowConfirmModal(true);
           }}
-          className={`md:py-2 py-1 md:px-6 px-5 rounded-full ${
+          className={`md:py-2 py-2 md:px-6 px-5 rounded-full ${
               disabled ? "bg-gray-300" : "bg-paseo"
             }`}
           >
@@ -306,23 +300,25 @@ export default function EventSinglePage() {
         <HeaderMobile />
       
         <div
-          ref={captureRef}
-          className="capture relative max-w-2xl mx-auto md:pt-10 md:pb-0 pb-40 md:mb-10 pt-8 md:mt-6 mt-0 bg-white rounded-3xl flex flex-col md:gap-6 gap-4"
+          className="page-enter relative max-w-2xl mx-auto md:pt-10 md:pb-0 pb-30 md:mb-10 pt-8 md:mt-6 mt-0 bg-white rounded-3xl flex flex-col md:gap-6 gap-4"
         >
   
           <div className="px-6 md:px-10">
             {event.imageUrl && (
-              <Image
-                width={600}
-                height={600}
-                src={event.imageUrl}
-                alt={event.name}
-                className="w-full h-full object-cover rounded-xl"
-                unoptimized
-                priority
-                placeholder="blur"
-                blurDataURL="/blur-placeholder.jpg"
-              />
+              <div className="relative">
+                <BranchBadge branches={event.branches} allBranches={memberBranches} />
+                <Image
+                  width={600}
+                  height={600}
+                  src={event.imageUrl}
+                  alt={event.name}
+                  className="w-full h-full object-cover rounded-xl"
+                  unoptimized
+                  priority
+                  placeholder="blur"
+                  blurDataURL="/blur-placeholder.jpg"
+                />
+              </div>
             )}
 
         <div className="w-full flex flex-row justify-end px-4 py-2 items-center gap-4">
@@ -337,12 +333,6 @@ export default function EventSinglePage() {
               title={event?.name || "Event"}
               linkShare={event?.linkShare}
             />
-
-            <button
-              onClick={handleCapture}
-            >
-              <IoMdMore size={24} />
-            </button>
           </div>
         </div>
 
@@ -392,6 +382,7 @@ export default function EventSinglePage() {
               </div>
               }
 
+              {eventDefinesPoints && (
               <div className="flex flex-row item-center align-center gap-2">
                   <Image
                     src="/icon/icon-point.png"
@@ -406,6 +397,8 @@ export default function EventSinglePage() {
                   พอยท์ของคุณ : {pointBalance} พอยท์
                 </p>
               </div>
+              )}
+              <BranchLine branches={event.branches} allBranches={memberBranches} />
               
             </div>
 
@@ -435,12 +428,21 @@ export default function EventSinglePage() {
               </div>
             )}
 
+            {branchSummary(event.branches, memberBranches) && (
+              <div className="mb-4">
+                <span className="text-base font-bold">สาขา</span>
+                <p className="text-sm text-gray-700">
+                  {branchSummary(event.branches, memberBranches)}
+                </p>
+              </div>
+            )}
+
           </div>
 
         </div>
 
         {/* ✅ ปุ่มเข้าร่วม */}
-        <div className="md:relative md:bottom-0 md:border-0 md:rounded-xl fixed bottom-12 max-w-2xl mx-auto bg-white w-full p-2 pb-6 md:p-8 border">
+        <div className="md:relative md:bottom-0 md:border-0 md:rounded-xl fixed bottom-0 max-w-2xl mx-auto bg-white w-full p-2 pb-6 md:p-8 border">
           {renderJoinButton()}
         </div>
 

@@ -7,6 +7,9 @@ import Image from "next/image";
 import useEmblaCarousel from "embla-carousel-react";
 import Loading from '@/components/loading';
 import { RiMegaphoneLine } from "react-icons/ri";
+import BranchBadge from "@/components/branch/BranchBadge";
+import { useMemberBranches } from "@/lib/useMemberBranches";
+import type { BranchRef } from "@/lib/branch-badge";
 
 type Campaign = {
   id: string;
@@ -15,6 +18,7 @@ type Campaign = {
   imageUrl?: string;
   participantCount: number;
   joined?: boolean;
+  branches?: BranchRef[];
 };
 
 export default function CampaignList({
@@ -25,6 +29,7 @@ export default function CampaignList({
   const API_URL = process.env.NEXT_PUBLIC_API_URL!
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [loading, setLoading] = useState(true);
+  const memberBranches = useMemberBranches();
 
   useEffect(() => {
     const fetchCampaigns = async () => {
@@ -93,15 +98,16 @@ export default function CampaignList({
               <div className="embla__slide_campaign relative w-full" key={r.id}>
 
                 {/* ส่วน card */}
-                <Link href={`/campaign/${r.id}`}>
-                  <div className="embla__slide__number_campaign bg-gray-100 border rounded-2xl transition">
-                      <div className="w-40%">
+                <Link href={`/campaign/${r.id}`} className="paseo-press block">
+                  <div className="embla__slide__number_campaign overflow-hidden bg-gray-100 border rounded-2xl">
+                      <div className="w-40% relative overflow-hidden">
+                        <BranchBadge branches={r.branches} allBranches={memberBranches} />
                         <Image
                           width={600}
                           height={600}
                           src={r.imageUrl || "/main/no-image.png"}
                           alt={r.name}
-                          className="w-full object-cover rounded-l-2xl"
+                          className="paseo-press-image w-full object-cover rounded-l-2xl"
                           unoptimized
                           priority
                           placeholder="blur"

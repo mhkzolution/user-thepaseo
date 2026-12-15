@@ -1,10 +1,11 @@
 "use client"
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useContext } from "react";
 import { AuthContext } from "@/contexts/AuthContext";
 import { fetchWithAuth } from "@/lib/fetchWithAuth"
+import { clearMemberSession } from "@/lib/auth-destination"
 import Image from 'next/image';
 import React from 'react';
 import { Input } from "@/components/ui/input"
@@ -13,11 +14,15 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import BannerRegister from "@/components/BannerRegister/page"
 import HeaderMobile from '@/components/HeaderMobile/page';
+import LogoutButton from "@/components/logoutbutton/page";
 
-import SimpleSelect from '@/components/form/SimpleSelect'
+import ChoiceGroup from '@/components/form/ChoiceGroup'
+import BranchFilter from "@/components/branch/BranchFilter"
 import BirthdaySelect, { normalizeDateOfBirth } from '@/components/form/BirthdaySelect'
 import FormField from '@/components/form/FormField'
-import ThaiAddressSelect from '@/components/address/ThaiAddressSelect'
+import PostalCodeAddress from '@/components/address/PostalCodeAddress'
+import { lookupPostalCode } from '@/lib/thai-postal'
+import { nearestBranch, type BranchPoint } from '@/lib/nearest-branch'
 import Loading from "@/components/loading"
 
 import { FaSave } from "react-icons/fa";
@@ -102,11 +107,11 @@ const OCCUPATION_VALUES = new Set([
   "HOMEMAKER",
   "OTHER",
 ])
-const RESIDENCE_VALUES = new Set(["TOWNHOUSE", "CONDO", "SINGLE_HOUSE"])
-
 function buildCompleteProfilePayload(
   form: FormState,
-  interestIds: string[]
+  interestIds: string[],
+  coords: { lat: number; lng: number } | null,
+  branchId?: string
 ): Record<string, unknown> {
   const trim = (v: string) => (typeof v === "string" ? v.trim() : "")
 
@@ -129,15 +134,17 @@ function buildCompleteProfilePayload(
     postalCode: trim(form.postalCode) || undefined,
   }
 
+  if (coords) {
+    payload.latitude = coords.lat
+    payload.longitude = coords.lng
+  } else if (branchId) {
+    payload.branchId = branchId
+  }
+
   if (dateOfBirth) payload.dateOfBirth = dateOfBirth
   if (GENDER_VALUES.has(form.gender)) payload.gender = form.gender
   if (OCCUPATION_VALUES.has(form.occupation))
     payload.occupation = form.occupation
-  if (RESIDENCE_VALUES.has(form.residenceType))
-    payload.residenceType = form.residenceType
-
-  const branchId = trim(form.branchId)
-  if (branchId) payload.branchId = branchId
 
   const referralCode = trim(form.referralCode)
   if (referralCode) payload.referralCode = referralCode
@@ -212,7 +219,9 @@ export default function CompleteProfilePage() {
   const { user, loading: authLoading, refreshUser, setUser } = useContext(AuthContext);
   const router = useRouter()
   const [initialLoadDone, setInitialLoadDone] = useState(false)
-  const [branches, setBranches] = useState<{ id: string; name: string; type: string }[]>([]);
+  const [branches, setBranches] = useState<BranchPoint[]>([]);
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [locating, setLocating] = useState(true);
   const [originalPhone, setOriginalPhone] = useState<string>("")
   const [showOtpModal, setShowOtpModal] = useState(false)
   const [otp, setOtp] = useState("")
@@ -242,9 +251,49 @@ export default function CompleteProfilePage() {
     interests: [],
   })
   const [error, setError] = useState('')
-  const [addressErrors, setAddressErrors] = useState<{ province?: string; district?: string; subDistrict?: string }>({})
   const [success, setSuccess] = useState(false)
 
+  const locationTask = useRef<Promise<{ lat: number; lng: number } | null> | null>(null)
+
+  const requestLocation = () => {
+    const task = new Promise<{ lat: number; lng: number } | null>((resolve) => {
+      if (typeof navigator === "undefined" || !navigator.geolocation) {
+        resolve(null)
+        return
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+        () => resolve(null),
+        { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
+      )
+    })
+    locationTask.current = task
+    setLocating(true)
+    task.then((next) => {
+      setCoords(next)
+      setLocating(false)
+    })
+  }
+
+  const locationAsked = useRef(false)
+  useEffect(() => {
+    if (locationAsked.current) return
+    locationAsked.current = true
+    requestLocation()
+  }, [])
+
+  const assignedBranch = useMemo(
+    () => (coords ? nearestBranch(coords.lat, coords.lng, branches) : null),
+    [coords, branches]
+  )
+  const selectableBranches = useMemo(
+    () =>
+      branches.filter(
+        (branch) =>
+          branch.isActive !== false && !branch.name?.includes("บางนา")
+      ),
+    [branches]
+  )
   useEffect(() => {
     if (authLoading) return
     if (user) return
@@ -399,6 +448,10 @@ export default function CompleteProfilePage() {
         setError("กรุณากรอกเบอร์โทรศัพท์ให้ถูกต้อง")
         return
       }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+        setError("กรุณากรอกอีเมลให้ถูกต้อง")
+        return
+      }
 
       const trimmed = form.phone.trim()
       const saved = originalPhone.trim()
@@ -439,19 +492,26 @@ export default function CompleteProfilePage() {
     }
 
     if (step === 2) {
-      const addrErr: { province?: string; district?: string; subDistrict?: string } = {}
-      if (!form.province.trim()) addrErr.province = "กรุณาเลือกจังหวัด"
-      if (!form.district.trim()) addrErr.district = "กรุณาเลือกเขต / อำเภอ"
-      if (!form.subDistrict.trim()) addrErr.subDistrict = "กรุณาเลือกแขวง / ตำบล"
-      setAddressErrors(addrErr)
-      if (Object.keys(addrErr).length > 0) return
+      if (!OCCUPATION_VALUES.has(form.occupation)) {
+        setError("กรุณาเลือกอาชีพ")
+        return
+      }
+      const zip = form.postalCode.trim()
+      if (!/^\d{5}$/.test(zip) || lookupPostalCode(zip).length === 0) {
+        setError("กรุณากรอกรหัสไปรษณีย์ให้ถูกต้อง")
+        return
+      }
+      if (!form.province.trim() || !form.district.trim() || !form.subDistrict.trim()) {
+        setError("กรุณาเลือกจังหวัด เขต และแขวงจากรหัสไปรษณีย์")
+        return
+      }
     }
 
     setStep(step + 1)
   }
 
   const handlePrevStep = () => {
-    setAddressErrors({})
+    setError("")
     setStep(step - 1)
   }
 
@@ -467,10 +527,6 @@ export default function CompleteProfilePage() {
     const interestsPayload = form.interests.filter((id) =>
       validInterestIds.has(id)
     );
-    if (!interestsPayload.length) {
-      setError("กรุณาเลือกความสนใจอย่างน้อยหนึ่งอย่าง");
-      return;
-    }
 
     const trimmedPhone = form.phone.trim()
     const savedPhone = originalPhone.trim()
@@ -495,13 +551,6 @@ export default function CompleteProfilePage() {
       }
     }
 
-    const validBranchIds = new Set(branches.map((b) => b.id))
-    const branchIdTrim = form.branchId.trim()
-    if (!branchIdTrim || !validBranchIds.has(branchIdTrim)) {
-      setError("กรุณาเลือกสาขาที่ทำการสมัคร (หรือรอให้รายการสาขาโหลดแล้วเลือกใหม่)")
-      return
-    }
-
     if (
       !form.dateOfBirth ||
       !GENDER_VALUES.has(form.gender) ||
@@ -511,17 +560,39 @@ export default function CompleteProfilePage() {
       return
     }
 
-    if (!RESIDENCE_VALUES.has(form.residenceType)) {
-      setError("ที่อยู่ไม่ครบ — กรุณาย้อนกลับไปเลือกประเภทที่อยู่")
+    const zip = form.postalCode.trim()
+    if (
+      !/^\d{5}$/.test(zip) ||
+      lookupPostalCode(zip).length === 0 ||
+      !form.province.trim() ||
+      !form.district.trim() ||
+      !form.subDistrict.trim()
+    ) {
+      setError("รหัสไปรษณีย์ไม่ถูกต้อง — กรุณาย้อนกลับไปขั้นที่ 2")
       return
     }
 
-    if (!form.province.trim() || !form.district.trim() || !form.subDistrict.trim()) {
-      setError("จังหวัด/เขต/แขวง ไม่ครบ — กรุณาย้อนกลับไปขั้นที่ 2 กรอกให้ครบ")
+    const resolvedCoords = coords ?? (await locationTask.current)
+    const nearest = resolvedCoords
+      ? nearestBranch(resolvedCoords.lat, resolvedCoords.lng, branches)
+      : null
+    if (!nearest && !selectableBranches.some((branch) => branch.id === form.branchId)) {
+      setError("กรุณาเลือกสาขา")
       return
     }
+    const payload = buildCompleteProfilePayload(
+      form,
+      interestsPayload,
+      nearest ? resolvedCoords : null,
+      nearest ? undefined : form.branchId
+    )
 
-    const payload = buildCompleteProfilePayload(form, interestsPayload)
+    const token =
+      typeof window !== "undefined" ? localStorage.getItem("token") : null
+    if (!token) {
+      router.push("/auth/login")
+      return
+    }
 
     try {
       const res = await fetchWithAuth(
@@ -532,6 +603,11 @@ export default function CompleteProfilePage() {
         },
         { maxRetries: 4, baseDelayMs: 500 }
       )
+      if (res.status === 401) {
+        clearMemberSession(localStorage)
+        router.push("/auth/login")
+        return
+      }
       if (res.ok) {
         setSuccess(true);
         const trimmedPhoneAfter = form.phone.trim();
@@ -576,9 +652,8 @@ export default function CompleteProfilePage() {
   return (
     <div className="max-w-lg mx-auto md:py-10 md:py-0 py-6 pb-0 rounded-xl relative">
 
-        <div className="fixed inset-x-0 top-0 overflow-hidden pt-2 pb-2 md:hidden z-50 bg-white/60 backdrop-blur-lg rounded-b-xl shadow-sm border border-gray-200 flex flex-col">
-          <div className="relative flex flex-row justify-center">
-
+        <div className="fixed inset-x-0 top-0 md:top-16 overflow-hidden pt-2 pb-2 z-40 bg-white/80 backdrop-blur-lg rounded-b-xl shadow-sm border border-gray-200 flex flex-col">
+          <div className="relative flex flex-row items-center justify-center min-h-10">
             <div className="flex flex-row justify-center gap-2 h-min">
               <Image
                 src="/logo.png"
@@ -589,11 +664,15 @@ export default function CompleteProfilePage() {
                 priority
               />
             </div>
-    
+
+            <LogoutButton
+              iconSize={18}
+              className="absolute right-3 top-1/2 z-10 flex -translate-y-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-white/80 px-2.5 py-1 text-xs font-medium text-black shadow-sm"
+            />
           </div>
         </div>
 
-        <div className="md:pt-4 pt-10 mb-0 py-4 px-4 md:px-4">
+        <div className="pt-16 md:pt-32 mb-0 pb-4 px-4 md:px-4">
           <BannerRegister />
         </div>
 
@@ -652,7 +731,7 @@ export default function CompleteProfilePage() {
                       type="text"
                       placeholder="ชื่อของคุณ *"
                       name="firstName"
-                      className="w-full py-1 px-2 border rounded-lg bg-white text-xs"
+                      className="w-full py-4 px-4 border rounded-xl bg-white text-sm"
                       value={form.firstName}
                       onChange={(e) => setForm({ ...form, firstName: e.target.value })}
                       required
@@ -664,7 +743,7 @@ export default function CompleteProfilePage() {
                       type="text"
                       placeholder="นามสกุลของคุณ *"
                       name="lastName"
-                      className="w-full py-1 px-2 border rounded-lg bg-white text-xs"
+                      className="w-full py-4 px-4 border rounded-xl bg-white text-sm"
                       value={form.lastName}
                       onChange={(e) => setForm({ ...form, lastName: e.target.value })}
                       required
@@ -674,6 +753,7 @@ export default function CompleteProfilePage() {
 
                 <FormField label="วันเกิด" required>
                   <BirthdaySelect
+                    roundedClassName="rounded-xl"
                     value={form.dateOfBirth}
                     onChange={(dateOfBirth) =>
                       setForm((prev) => ({ ...prev, dateOfBirth }))
@@ -682,9 +762,9 @@ export default function CompleteProfilePage() {
                 </FormField>
 
                 <FormField label="เพศ" required>
-                  <SimpleSelect
+                  <ChoiceGroup
+                    label="เพศ"
                     value={form.gender}
-                    placeholder="เลือกเพศ"
                     onChange={(value) => setForm({ ...form, gender: value })}
                     options={[
                       { value: 'MALE', label: 'ชาย' },
@@ -724,7 +804,7 @@ export default function CompleteProfilePage() {
                         setCheckingPhone(false)
                       }
                     }}
-                    className="w-full py-4 px-4 border rounded-lg bg-white text-sm"
+                    className="w-full py-4 px-4 border rounded-xl bg-white text-sm"
                     value={form.phone}
                     required
                   />
@@ -745,20 +825,25 @@ export default function CompleteProfilePage() {
 
                 <FormField label="อีเมล" required>
                   <Input
-                    disabled
                     type="email"
                     placeholder="อีเมล *"
                     name="email"
-                    className="w-full py-4 px-4 border bg-gray-100 rounded-lg text-sm"
+                    className="w-full py-4 px-4 border rounded-xl bg-white text-sm"
                     value={form.email}
+                    onChange={handleChange}
                     required
                   />
                 </FormField>
+                
+              </div>
+            )}
 
+            {step === 2 && (
+              <div className="flex flex-col gap-0 pb-20">
                 <FormField label="อาชีพ" required>
-                  <SimpleSelect
+                  <ChoiceGroup
+                    label="อาชีพ"
                     value={form.occupation}
-                    placeholder="อาชีพ *"
                     onChange={(value) => setForm({ ...form, occupation: value })}
                     options={[
                       { value: 'STUDENT', label: 'นักศึกษา' },
@@ -772,74 +857,62 @@ export default function CompleteProfilePage() {
                   />
                 </FormField>
 
-                <FormField label="สาขาที่ทำการสมัคร" required>
-                  <SimpleSelect
-                    value={form.branchId}
-                    placeholder="เลือกสาขาที่ทำการสมัคร *"
-                    onChange={(value) => setForm({ ...form, branchId: value })}
-                    options={branches.map((b) => ({
-                      value: b.id,
-                      label: b.name,
-                    }))}
-                  />
-                </FormField>
-                
-              </div>
-            )}
-
-            {step === 2 && (
-              <div className="flex flex-col gap-0 pb-20">
-                <FormField label="ประเภทที่อยู่" required>
-                  <SimpleSelect
-                    value={form.residenceType}
-                    placeholder="ประเภทที่อยู่ *"
-                    onChange={(value) => setForm({ ...form, residenceType: value })}
-                    options={[
-                      { value: 'TOWNHOUSE', label: 'ทาวน์เฮาส์' },
-                      { value: 'CONDO', label: 'คอนโด' },
-                      { value: 'SINGLE_HOUSE', label: 'บ้านเดี่ยว' },
-                    ]}
-                  />
-                </FormField>
-
-                <FormField label="ที่อยู่">
+                <FormField label="ที่อยู่ (ไม่บังคับ)">
                   <Input
                     type="text"
                     placeholder="ที่อยู่"
                     name="address"
-                    className="w-full py-4 px-4 border rounded-lg bg-white text-sm mb-2"
+                    className="w-full py-4 px-4 border rounded-xl bg-white text-sm mb-2"
                     onChange={(e) => setForm({ ...form, address: e.target.value })}
                     value={form.address}
                   />
                 </FormField>
-    
-                <ThaiAddressSelect
-                  required
-                  errors={addressErrors}
+
+                <PostalCodeAddress
+                  inputClassName="w-full py-4 px-4 border rounded-xl bg-white text-sm"
                   value={{
                     province: form.province,
                     district: form.district,
                     subDistrict: form.subDistrict,
                     postalCode: form.postalCode,
                   }}
-                  onChange={(addr) => {
-                    setForm(f => ({ ...f, ...addr }))
-                    setAddressErrors(prev => {
-                      const next = { ...prev }
-                      if (addr.province !== undefined) delete next.province
-                      if (addr.district !== undefined) delete next.district
-                      if (addr.subDistrict !== undefined) delete next.subDistrict
-                      return next
-                    })
-                  }}
+                  onChange={(addr) =>
+                    setForm((f) => ({
+                      ...f,
+                      province: addr.province || "",
+                      district: addr.district || "",
+                      subDistrict: addr.subDistrict || "",
+                      postalCode: addr.postalCode || "",
+                    }))
+                  }
                 />
               </div>
             )}
 
             {step === 3 && (
               <div className="flex flex-col gap-4 pb-10">
-                <Input name="referralCode" placeholder="รหัสผู้แนะนำ (ถ้ามี)" onChange={handleChange} value={form.referralCode} />
-                <p className="font-semibold mb-2 mt-4">ความสนใจ</p>
+                {locating && (
+                  <p className="text-sm text-gray-600">กำลังหาสาขาที่ใกล้คุณ...</p>
+                )}
+                {!locating && assignedBranch && (
+                  <p className="text-sm text-gray-800">
+                    สาขาที่ใกล้คุณ: {assignedBranch.name}
+                  </p>
+                )}
+                {!locating && !assignedBranch && (
+                  <FormField label="สาขา" required>
+                    <BranchFilter
+                      includeAll={false}
+                      branches={selectableBranches}
+                      selectedId={form.branchId || null}
+                      onChange={(branchId) =>
+                        setForm({ ...form, branchId: branchId || "" })
+                      }
+                    />
+                  </FormField>
+                )}
+                <Input name="referralCode" placeholder="รหัสผู้แนะนำ (ถ้ามี)" onChange={handleChange} value={form.referralCode} className="rounded-xl" />
+                <p className="font-semibold mb-2 mt-4">ความสนใจ (ไม่บังคับ)</p>
                 <div className="flex flex-wrap gap-2">
                   {interests.map((i) => {
                     const selected = form.interests.includes(i.id);
@@ -863,7 +936,8 @@ export default function CompleteProfilePage() {
               </div>
             )}
 
-            <div className="md:relative fixed bottom-0 left-0 px-4 py-2 w-full flex justify-between items-center bg-white/60 backdrop-blur-lg rounded-t-xl shadow-lg md:shadow-none border md:border-none md:mt-4">
+            <div className="md:relative fixed bottom-0 left-0 px-4 py-2 w-full flex flex-col gap-2 bg-white/60 backdrop-blur-lg rounded-t-xl shadow-lg md:shadow-none border md:border-none md:mt-4">
+              <div className="flex justify-between items-center">
               {step > 1 ? (
                 <button
                   type="button"
@@ -893,6 +967,7 @@ export default function CompleteProfilePage() {
                   บันทึก
                 </button>
               )}
+              </div>
             </div>
           </form>
 
@@ -911,6 +986,7 @@ export default function CompleteProfilePage() {
 
                 <Input
                   placeholder="กรอกรหัส OTP"
+                  className="rounded-xl"
                   value={otp}
                   onChange={(e) => {
                     setOtp(e.target.value)

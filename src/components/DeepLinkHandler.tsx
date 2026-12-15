@@ -6,6 +6,7 @@ import { App } from "@capacitor/app"
 import { registerPlugin } from "@capacitor/core"
 import { useContext } from "react"
 import { AuthContext } from "@/contexts/AuthContext"
+import { sanitizeInternalPath } from "@/lib/auth-destination"
 
 type BrowserPlugin = {
   close(): Promise<void>;
@@ -30,7 +31,8 @@ export default function DeepLinkHandler() {
         } catch {
           // Browser may already be closed depending on platform behavior.
         }
-        router.replace("/")
+        const dest = sanitizeInternalPath(url.searchParams.get("redirect")) || "/"
+        router.replace(dest)
       }
     })
 

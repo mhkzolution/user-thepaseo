@@ -100,11 +100,14 @@ model Branch {
   name      String
   slug      String?
   location  String?
+  latitude  Float?
+  longitude Float?
   isActive  Boolean    @default(true)
   createdAt DateTime   @default(now())
   imageUrl  String?
   sortOrder Int        @default(0)
-  receipts  Receipt[]
+  receipts         Receipt[] @relation("ReceiptVerifiedBranch")
+  selectedReceipts Receipt[] @relation("ReceiptSelectedBranch")
   shops     Shop[]
   users     User[]
   campaign  Campaign[] @relation("CampaignBranches")
@@ -378,6 +381,7 @@ model User {
   miniGameParticipations MiniGameParticipation[]
   miniGamePlayLogs       MiniGamePlayLog[]
   miniGameCheckIns       MiniGameCheckIn[]
+  searchHistory          UserSearchHistory[]
 
   @@index([branchId], map: "User_branchId_fkey")
 }
@@ -403,11 +407,13 @@ model Receipt {
   receiptTime     String?
   
   branchId          String?
+  selectedBranchId  String?
   shopId            String?
   fileType          String?
   fileUrl           String?
   pointTransactions PointTransaction[] @relation("ReceiptPointTransactions")
-  branch            Branch?            @relation(fields: [branchId], references: [id])
+  branch            Branch?            @relation("ReceiptVerifiedBranch", fields: [branchId], references: [id])
+  selectedBranch    Branch?            @relation("ReceiptSelectedBranch", fields: [selectedBranchId], references: [id])
   reviewedByAdmin   User?              @relation("ReviewedByAdmin", fields: [reviewedBy], references: [id])
   shop              Shop?              @relation("ShopReceipts", fields: [shopId], references: [id])
   user              User               @relation("UserReceipts", fields: [userId], references: [id])
@@ -415,6 +421,7 @@ model Receipt {
   @@index([userId])
   @@index([createdAt])
   @@index([branchId], map: "Receipt_branchId_fkey")
+  @@index([selectedBranchId], map: "Receipt_selectedBranchId_fkey")
   @@index([reviewedBy], map: "Receipt_reviewedBy_fkey")
   @@index([shopId], map: "Receipt_shopId_fkey")
   @@index([shopId, receiptNumber])
@@ -424,6 +431,17 @@ model UploadTerm {
   id          String  @id @default(uuid())
   description String? @db.Text
   images      String? @db.Text
+}
+
+model ReceiptRejectReason {
+  id        String   @id @default(cuid())
+  reason    String   @db.Text
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
 }
 
 model Reward {
@@ -572,15 +590,32 @@ model Coupon {
   restrictByNewMember Boolean @default(false)
   newMemberDays      Int?
   codeSource         CouponCodeSource @default(SYSTEM)
+  totalQuota    Int?
+  limitPerUser  Int?
+  useDailyQuota Boolean @default(false)
   campaign           Campaign? @relation("CampaignCoupons", fields: [campaignId], references: [id])
   users        UserCoupon[]
   merchantCodes MerchantCouponCode[]
   miniGamePrizes MiniGamePrize[]
+  dailyQuotas  CouponDailyQuota[]
   branches     Branch[]     @relation("CouponBranches")
   shops        Shop[]       @relation("CouponShops")
 
   @@index([startDate, endDate])
   @@index([campaignId], map: "Coupon_campaignId_fkey")
+}
+
+model CouponDailyQuota {
+  id        String   @id @default(uuid())
+  couponId  String
+  quotaDate DateTime @db.Date
+  quota     Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  coupon    Coupon   @relation(fields: [couponId], references: [id], onDelete: Cascade)
+
+  @@unique([couponId, quotaDate])
+  @@index([couponId])
 }
 
 model UserCoupon {
@@ -690,7 +725,7 @@ model PointTransaction {
   amount        Int
   balanceAfter  Int
   referenceId   String?
-  description   String?
+  description   String?      @db.Text
   createdAt     DateTime     @default(now())
   branchId      String?
   campaignId    String?
@@ -1056,4 +1091,49 @@ model MiniGamePlayLog {
 
   @@index([miniGameId, createdAt])
   @@index([userId], map: "MiniGamePlayLog_userId_fkey")
+}
+
+enum SearchEntityType {
+  SHOP
+  REWARD
+  COUPON
+  EVENT
+  CAMPAIGN
+}
+
+model SearchAlias {
+  id         String           @id @default(uuid())
+  entityType SearchEntityType
+  entityId   String
+  alias      String           @db.VarChar(191)
+  aliasKey   String           @db.VarChar(191)
+  isActive   Boolean          @default(true)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  @@unique([entityType, aliasKey])
+  @@index([entityType, entityId])
+}
+
+model UserSearchHistory {
+  id        String   @id @default(uuid())
+  userId    String
+  keyword   String   @db.VarChar(80)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+}
+
+model PopularSearch {
+  id                String   @id @default(uuid())
+  keyword           String   @db.VarChar(80)
+  normalizedKeyword String   @db.VarChar(80)
+  sortOrder         Int      @default(0)
+  searchCount       Int      @default(0)
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
 }

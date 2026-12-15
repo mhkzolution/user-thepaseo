@@ -1,14 +1,17 @@
 /**
- * แปลง datetime จาก API/DB (มักเป็นเวลาท้องถิ่นไทย แต่ serialize เป็น ISO + Z)
- * ให้ได้ instant ที่ format ด้วย timeZone Asia/Bangkok แล้วตรงกับตัวเลขในสตริง
+ * ค่าจาก API เป็น ISO ของ instant จริง (ลงท้าย Z หรือมี offset)
+ * ค่า datetime-local ที่ไม่มี timezone ตีความเป็นเวลาไทย
  */
 export function dateFromBangkokWallClock(input: string): Date {
   const s = String(input).trim();
-  const hasExplicitOffset = /[+-]\d{2}:?\d{2}$/.test(s);
-  if (hasExplicitOffset) return new Date(s);
+  if (!s) return new Date(NaN);
+
+  if (/[zZ]$/.test(s) || /[+-]\d{2}:?\d{2}$/.test(s)) {
+    return new Date(s);
+  }
 
   const m = s.match(
-    /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?Z?$/i
+    /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?$/
   );
   if (!m) return new Date(s);
 

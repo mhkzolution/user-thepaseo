@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import useEmblaCarousel from "embla-carousel-react";
 import { fetchWithAuth } from "@/lib/fetchWithAuth";
 import Image from "next/image";
@@ -11,6 +12,11 @@ import { dateFromBangkokWallClock } from "@/lib/bangkokDate";
 import { RiCoupon2Fill, RiGiftLine, RiMegaphoneLine } from "react-icons/ri";
 import { GiPerspectiveDiceSixFacesRandom } from "react-icons/gi";
 import { FaListCheck } from "react-icons/fa6";
+import { couponCardAction, resolveCouponCta } from "@/lib/couponCta";
+import BranchBadge from "@/components/branch/BranchBadge";
+import BranchFilter from "@/components/branch/BranchFilter";
+import type { BranchRef } from "@/lib/branch-badge";
+import { usePreferredBranchId } from "@/lib/usePreferredBranch";
 
 function PrivilegeEmptyState({
   icon,
@@ -33,6 +39,20 @@ function PrivilegeEmptyState({
   );
 }
 
+function comparePrivilegeEvents(a: PrivilegeItem, b: PrivilegeItem) {
+  const now = new Date()
+  const rank = (item: PrivilegeItem) => {
+    const start = dateFromBangkokWallClock(item.startDate)
+    const end = dateFromBangkokWallClock(item.endDate)
+    if (now >= start && now <= end) return 0
+    if (now < start) return 1
+    return 2
+  }
+  const byStatus = rank(a) - rank(b)
+  if (byStatus !== 0) return byStatus
+  return dateFromBangkokWallClock(a.startDate).getTime() - dateFromBangkokWallClock(b.startDate).getTime()
+}
+
 type PrivilegeItem = {
   id: string;
   name: string;
@@ -45,11 +65,12 @@ type PrivilegeItem = {
   pointCost?: number;
   createdAt?: string;
   joined?: boolean;
+  redemptionStatus?: string | null;
+  redemptionMessage?: string | null;
+  branches?: BranchRef[];
 };
 
-type Branch = {
-  id: string;
-  name: string;
+type Branch = BranchRef & {
   imageUrl?: string;
 };
 
@@ -97,12 +118,18 @@ function getMiniGameHref(game: MiniGameItem) {
 
 export default function PrivilegeCampaignList() {
   const API_URL = process.env.NEXT_PUBLIC_API_URL!
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
   const [campaigns, setCampaigns] = useState<PrivilegeItem[]>([]);
   const [events, setEvents] = useState<PrivilegeItem[]>([]);
   const [coupons, setCoupons] = useState<PrivilegeItem[]>([]);
   const [rewards, setRewards] = useState<PrivilegeItem[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
-  const [selectedBranch, setSelectedBranch] = useState<string | null>(null);
+  const branchFromUrl = searchParams.get("branchId")
+  const [selectedBranch, setSelectedBranch] = useState<string | null>(
+    branchFromUrl && branchFromUrl !== "all" ? branchFromUrl : null
+  );
   const [selectedType, setSelectedType] = useState<"ALL" | "COUPON" | "REWARD">("ALL");
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -111,6 +138,8 @@ export default function PrivilegeCampaignList() {
   const [privilegesRetryKey, setPrivilegesRetryKey] = useState(0);
   const [miniGames, setMiniGames] = useState<MiniGameItem[]>([]);
   const firstPrivilegesDone = useRef(false);
+  const preferredBranch = usePreferredBranchId(branches);
+  const defaultApplied = useRef(false);
 
   // ✅ Fetch Branches from API
   useEffect(() => {
@@ -142,6 +171,31 @@ export default function PrivilegeCampaignList() {
     fetchBranches();
     return () => ac.abort();
   }, []);
+
+  const selectBranch = (id: string | null) => {
+    const params = new URLSearchParams(searchParams.toString())
+    if (id && id !== "all") params.set("branchId", id)
+    else params.delete("branchId")
+    const query = params.toString()
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false })
+  }
+
+  useEffect(() => {
+    const id = searchParams.get("branchId")
+    setSelectedBranch(id && id !== "all" ? id : null)
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (defaultApplied.current) return
+    const fromUrl = searchParams.get("branchId")
+    if (fromUrl && fromUrl !== "all") {
+      defaultApplied.current = true
+      return
+    }
+    if (!preferredBranch.ready || !preferredBranch.id) return
+    defaultApplied.current = true
+    selectBranch(preferredBranch.id)
+  }, [preferredBranch.ready, preferredBranch.id, searchParams]);
 
   // ✅ Fetch Privileges
   useEffect(() => {
@@ -233,73 +287,12 @@ export default function PrivilegeCampaignList() {
 
   // ✅ Branch Tabs (Dynamic from API)
   const renderBranchTabs = () => (
-    <div className="flex justify-center md:gap-4 gap-2 mb-4" role="tablist">
-      {branches.map((branch) => (
-        <button
-          key={branch.id}
-          onClick={() =>
-            setSelectedBranch(branch.id === "all" ? null : branch.id)
-          }
-          className="flex flex-col items-center gap-3 transition h-full"
-          aria-selected={selectedBranch === branch.id}
-          role="tab"
-        >
-          {/* LOGO */}
-          <div
-            className={`md:w-20 md:h-20 w-18 h-18 p-2 aspect-square rounded-xl overflow-hidden flex items-center justify-center border transition
-              ${
-                selectedBranch === branch.id ||
-                (!selectedBranch && branch.id === "all")
-                  ? "bg-gray-50 border-paseo-dark"
-                  : "bg-white border-gray-200"
-              }`}
-            >
-            {branch.id === "all" ? (
-              <Image
-                src="/icon/icon-all.png"
-                alt="all"
-                width={40}
-                height={40}
-                className="w-full h-full object-contain"
-                priority
-                unoptimized
-              />
-            ) : branch.imageUrl ? (
-              <Image
-                src={
-                  branch.imageUrl.startsWith("/")
-                    ? branch.imageUrl
-                    : branch.imageUrl.startsWith("http")
-                    ? branch.imageUrl
-                    : "/main/no-image.png"
-                }
-                alt={branch.name}
-                width={80}
-                height={80}
-                className="w-full h-full object-cover"
-                unoptimized
-                priority
-              />
-            ) : (
-              <Image
-                src="/main/no-image.png"
-                alt={branch.name}
-                width={80}
-                height={80}
-                className="w-full h-full object-cover"
-                unoptimized
-                priority
-              />
-            )}
-          </div>
-
-          {/* NAME */}
-          <span className="text-xs md:text-sm font-semibold text-center leading-tight">
-            {branch.name}
-          </span>
-        </button>
-      ))}
-    </div>
+    <BranchFilter
+      branches={branches.filter((branch) => branch.id !== "all")}
+      selectedId={selectedBranch}
+      selectionReady={Boolean(selectedBranch) || preferredBranch.ready}
+      onChange={selectBranch}
+    />
   );
 
   const renderMiniGameSection = () => (
@@ -319,18 +312,18 @@ export default function PrivilegeCampaignList() {
               <div className="embla__slide_campaign relative w-full" key={game.id}>
                 <Link
                   href={getMiniGameHref(game)}
-                  className="w-full h-full flex flex-row p-0 rounded-xl overflow-hidden transition"
+                  className="paseo-press w-full h-full flex flex-row p-0 rounded-xl overflow-hidden"
                 >
                   <div className="relative w-full h-full flex flex-col shadow-lg">
                     <div className="relative w-full h-full flex flex-col">
-                      <div className="w-full aspect-square rounded-xl overflow-hidden p-3 bg-gray-100">
+                      <div className="paseo-card-image relative w-full aspect-square overflow-hidden p-3 bg-gray-100">
                         {game.imageUrl ? (
                           <Image
                             src={game.imageUrl}
                             alt={game.name}
                             width={300}
                             height={300}
-                            className="w-full h-full rounded-xl object-cover"
+                            className="paseo-press-image w-full h-full rounded-xl object-cover"
                             unoptimized
                             priority
                             placeholder="blur"
@@ -347,14 +340,10 @@ export default function PrivilegeCampaignList() {
                         )}
                       </div>
 
-                      <div className="w-full rounded-xl flex flex-col gap-2 p-2 bg-gray-100">
-                        <div className="w-full px-1" style={{ minHeight: "2rem" }}>
-                          <h3 className="text-xs font-semibold line-clamp-2 leading-4 text-center">
-                            {game.name.length > 40
-                              ? game.name.substring(0, 40) + "..."
-                              : game.name}
-                          </h3>
-                        </div>
+                      <div className="paseo-card-body w-full flex flex-col gap-2 p-2 bg-gray-100">
+                        <h3 className="paseo-card-title text-xs font-semibold leading-4">
+                          {game.name}
+                        </h3>
 
                         <button
                           type="button"
@@ -394,15 +383,16 @@ export default function PrivilegeCampaignList() {
             <div className="embla__container_post">
               {campaigns.map((item) => (
                 <div className="embla__slide_campaign relative w-full" key={item.id}>
-                  <Link href={`/campaign/${item.id}`}>
-                    <div className="embla__slide__number_campaign bg-gray-100 border rounded-2xl transition">
-                      <div className="w-40%">
+                  <Link href={`/campaign/${item.id}`} className="paseo-press block">
+                    <div className="embla__slide__number_campaign overflow-hidden bg-gray-100 border rounded-2xl">
+                      <div className="w-40% relative overflow-hidden">
+                        <BranchBadge branches={item.branches} allBranches={branches} />
                         <Image
                           width={600}
                           height={600}
                           src={item.imageUrl || "/main/no-image.png"}
                           alt={item.name}
-                          className="w-full object-cover rounded-l-2xl"
+                          className="paseo-press-image w-full object-cover rounded-l-2xl"
                           unoptimized
                           priority
                           placeholder="blur"
@@ -464,7 +454,7 @@ export default function PrivilegeCampaignList() {
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-1 md:grid-cols-1 auto-rows-fr">
-            {events.map((r) => {
+            {[...events].sort(comparePrivilegeEvents).map((r) => {
              const startDate = dateFromBangkokWallClock(r.startDate);
               const endDate = dateFromBangkokWallClock(r.endDate);
               const now = new Date();
@@ -513,15 +503,17 @@ export default function PrivilegeCampaignList() {
     
                   <Link
                     href={`/event/${r.id}`}
+                    className="paseo-press block"
                     >
-                    <div className="embla__slide__number_campaign bg-gray-100 border rounded-2xl transition flex items-stretch">
-                      <div className="w-40%">
+                    <div className="embla__slide__number_campaign overflow-hidden bg-gray-100 border rounded-2xl flex items-stretch">
+                      <div className="w-40% relative overflow-hidden">
+                        <BranchBadge branches={r.branches} allBranches={branches} />
                         <Image
                           src={r.imageUrl || "/main/no-image.png"}
                           alt={r.name}
                           width={300}
                           height={300}
-                          className="w-full h-full rounded-l-xl"
+                          className="paseo-press-image w-full h-full rounded-l-xl"
                           unoptimized
                           priority
                           placeholder="blur"
@@ -610,16 +602,22 @@ export default function PrivilegeCampaignList() {
         {coupons.length > 0 && (
           <button
             onClick={() => setSelectedType("COUPON")}
-            className="flex flex-col items-center gap-3 transition"
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return
+              event.preventDefault()
+              const tabs = Array.from(event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? [])
+              const index = tabs.indexOf(event.currentTarget)
+              const next = tabs[(index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length]
+              next?.focus()
+              next?.click()
+            }}
+            className="paseo-choice-press group flex flex-col items-center gap-3"
             role="tab"
+            aria-selected={visibleSelectedType === "COUPON"}
           >
             <div
-              className={`w-20 h-20 p-2 rounded-xl flex items-center justify-center border transition
-              ${
-                visibleSelectedType === "COUPON"
-                  ? "bg-gray-50 border-paseo-dark"
-                  : "bg-white border-gray-200"
-              }`}
+              data-selected={visibleSelectedType === "COUPON"}
+              className="paseo-choice w-20 h-20 p-2 rounded-xl flex items-center justify-center"
             >
               <Image
                 src="/icon/icon-coupon.png"
@@ -632,7 +630,7 @@ export default function PrivilegeCampaignList() {
               />
             </div>
 
-            <span className="text-xs md:text-sm font-semibold">
+            <span className="text-xs md:text-sm font-semibold text-gray-900">
               คูปอง
             </span>
           </button>
@@ -643,16 +641,22 @@ export default function PrivilegeCampaignList() {
         {rewards.length > 0 && (
           <button
             onClick={() => setSelectedType("REWARD")}
-            className="flex flex-col items-center gap-3 transition"
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return
+              event.preventDefault()
+              const tabs = Array.from(event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? [])
+              const index = tabs.indexOf(event.currentTarget)
+              const next = tabs[(index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length]
+              next?.focus()
+              next?.click()
+            }}
+            className="paseo-choice-press group flex flex-col items-center gap-3"
             role="tab"
+            aria-selected={visibleSelectedType === "REWARD"}
           >
             <div
-              className={`w-20 h-20 p-2 rounded-xl flex items-center justify-center border transition
-              ${
-                visibleSelectedType === "REWARD"
-                  ? "bg-gray-50 border-paseo-dark"
-                  : "bg-white border-gray-200"
-              }`}
+              data-selected={visibleSelectedType === "REWARD"}
+              className="paseo-choice w-20 h-20 p-2 rounded-xl flex items-center justify-center"
             >
               <Image
                 src="/icon/icon-reward.png"
@@ -665,7 +669,7 @@ export default function PrivilegeCampaignList() {
               />
             </div>
 
-            <span className="text-xs md:text-sm font-semibold">
+            <span className="text-xs md:text-sm font-semibold text-gray-900">
               รางวัล
             </span>
           </button>
@@ -674,16 +678,22 @@ export default function PrivilegeCampaignList() {
         {/* ALL */}
         <button
           onClick={() => setSelectedType("ALL")}
-          className="flex flex-col items-center gap-3 transition"
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return
+            event.preventDefault()
+            const tabs = Array.from(event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? [])
+            const index = tabs.indexOf(event.currentTarget)
+            const next = tabs[(index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length]
+            next?.focus()
+            next?.click()
+          }}
+          className="paseo-choice-press group flex flex-col items-center gap-3"
           role="tab"
+          aria-selected={visibleSelectedType === "ALL"}
         >
           <div
-            className={`w-20 h-20 p-2 rounded-xl flex items-center justify-center border transition
-            ${
-              visibleSelectedType === "ALL"
-                ? "bg-gray-50 border-paseo-dark"
-                : "bg-white border-gray-200"
-            }`}
+            data-selected={visibleSelectedType === "ALL"}
+            className="paseo-choice w-20 h-20 p-2 rounded-xl flex items-center justify-center"
           >
             <Image
               src="/icon/icon-all.png"
@@ -696,7 +706,7 @@ export default function PrivilegeCampaignList() {
             />
           </div>
 
-          <span className="text-xs md:text-sm font-semibold">
+          <span className="text-xs md:text-sm font-semibold text-gray-900">
             ทั้งหมด
           </span>
         </button>
@@ -734,6 +744,7 @@ export default function PrivilegeCampaignList() {
               } else if (now > endDate) {
                 status = "สิ้นสุดแล้ว";
               }
+              const cta = r.type === "COUPON" ? couponCardAction(resolveCouponCta(r, { status }), r.pointCost, r.redemptionStatus) : null;
 
               const start_day = startDate.getDate();
               const start_month_index = startDate.getMonth();
@@ -754,17 +765,18 @@ export default function PrivilegeCampaignList() {
                 <div className="embla__slide_campaign relative w-full" key={`${r.type}-${r.id}`}>
                   <Link
                     href={`/${r.type.toLowerCase()}/${r.id}`}
-                    className="w-full h-full flex flex-row p-0 rounded-xl overflow-hidden transition"
+                    className="paseo-press w-full h-full flex flex-row p-0 rounded-xl overflow-hidden"
                   >
                     <div className="relative w-full h-full flex flex-col shadow-lg">
                       <div className="relative w-full h-full flex flex-col">
-                        <div className="w-full aspect-square rounded-xl overflow-hidden p-3 bg-gray-100">
+                        <div className="paseo-card-image relative w-full aspect-square overflow-hidden p-3 bg-gray-100">
+                          <BranchBadge branches={r.branches} allBranches={branches} />
                           <Image
                             src={r.imageUrl || "/main/no-image.png"}
                             alt={r.name}
                             width={300}
                             height={300}
-                            className="w-full h-full rounded-xl"
+                            className="paseo-press-image w-full h-full rounded-xl"
                             unoptimized
                             priority
                             placeholder="blur"
@@ -772,28 +784,32 @@ export default function PrivilegeCampaignList() {
                           />
                         </div>
 
-                        <div className="w-full rounded-xl flex flex-col gap-2 p-2 bg-gray-100">
+                        <div className="paseo-card-body w-full flex flex-col gap-2 p-2 bg-gray-100">
 
-                          <div className="w-full px-1" style={{ minHeight: "2rem" }}>
-                            <h3 className="text-xs font-semibold line-clamp-2 leading-4 text-center">
-                              {r.name.length > 40 ? r.name.substring(0, 40) + "..." : r.name}
-                            </h3>
-                          </div>
+                          <h3 className="paseo-card-title text-xs font-semibold leading-4">
+                            {r.name}
+                          </h3>
 
+                          {cta?.hidden ? null : (
                           <button
-                            className={`py-1 w-full rounded-full text-xs md:text-sm font-bold flex flex-row items-center justify-center gap-2 hover:text-black ${
-                              status === "สิ้นสุดแล้ว"
+                            className={`py-1 w-full rounded-full text-xs md:text-sm font-bold flex flex-row items-center justify-center gap-2 ${
+                              (cta ? cta.disabled : status !== "กำลังจัด")
                                 ? "bg-gray-300 text-gray-600 cursor-not-allowed"
                                 : "bg-paseo text-white"
                             }`}
-                            disabled={status === "สิ้นสุดแล้ว"}
+                            disabled={cta ? cta.disabled : status !== "กำลังจัด"}
                           >
-                            {status === "สิ้นสุดแล้ว"
+                            {cta
+                              ? cta.label
+                              : status === "สิ้นสุดแล้ว"
                               ? "สิ้นสุดแล้ว"
+                              : status === "กำลังจะจัด"
+                              ? "ยังไม่เริ่ม"
                               : Number(r.pointCost) === 0
                               ? "รับสิทธิ์"
                               : `${r.pointCost} พอยท์`}
                           </button>
+                          )}
                         </div>
                       </div>
 

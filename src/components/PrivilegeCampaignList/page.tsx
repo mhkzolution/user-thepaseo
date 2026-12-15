@@ -129,15 +129,15 @@ export default function PrivilegeCampaignList() {
             <div className="embla__container_post">
               {campaigns.map((r) => (
                 <div className="embla__slide_campaign relative w-full" key={r.id}>
-                  <Link href={`/campaign/${r.id}`}>
-                    <div className="embla__slide__number_campaign bg-gray-100 border rounded-2xl hover:shadow-lg transition shadow">
-                      <div className="w-50%">
+                  <Link href={`/campaign/${r.id}`} className="paseo-press block">
+                    <div className="embla__slide__number_campaign overflow-hidden bg-gray-100 border rounded-2xl shadow">
+                      <div className="w-50% overflow-hidden">
                         <Image
                           width={600}
                           height={600}
                           src={r.imageUrl || "/main/no-image.png"}
                           alt={r.name}
-                          className="w-full h-48 md:h-64 object-cover rounded-l-2xl"
+                          className="paseo-press-image w-full h-48 md:h-64 object-cover rounded-l-2xl"
                           unoptimized
                           priority
                           placeholder="blur"

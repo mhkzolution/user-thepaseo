@@ -11,6 +11,7 @@ import Highlighter from "react-highlight-words";
 import axios from "axios";
 import Loading from "@/components/loading";
 import SimpleAccordion from "@/components/SimpleAccordion";
+import { loginUrlForPath } from "@/lib/auth-destination";
 
 import { FaPhone } from "react-icons/fa6";
 import { MdEmail } from "react-icons/md";
@@ -96,11 +97,12 @@ export default function HelpPage() {
     );
   }, [helps, searchQuery]);
 
-  if (loading) return <Loading />;
-  if (!user) {
-    router.push("/auth/login");
-    return null;
-  }
+  useEffect(() => {
+    if (loading || user) return;
+    router.replace(loginUrlForPath(`${window.location.pathname}${window.location.search}`));
+  }, [loading, user, router]);
+
+  if (loading || !user) return <Loading />;
 
   return (
     <div className="max-w-2xl mx-auto p-0 mb-20 md:mt-10 md:mb-4 mb-4 rounded-xl">

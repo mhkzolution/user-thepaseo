@@ -8,6 +8,9 @@ import BannerUpload from "@/components/BannerUpload/page";
 import Link from "next/link";
 import useEmblaCarousel from "embla-carousel-react"
 import HeaderMobile from '@/components/HeaderMobile/page';
+import FormField from '@/components/form/FormField';
+import BranchFilter from "@/components/branch/BranchFilter";
+import { usePreferredBranchId } from "@/lib/usePreferredBranch";
 
 import { CiReceipt } from "react-icons/ci";
 import { IoReceipt } from "react-icons/io5";
@@ -25,6 +28,20 @@ import {
 const IMAGE_ACCEPT =
   "image/*,.heic,.heif,.HEIC,.HEIF,image/heic,image/heif";
 
+type BranchOption = {
+  id: string;
+  name: string;
+  imageUrl?: string;
+  isActive?: boolean;
+  latitude?: number | null;
+  longitude?: number | null;
+};
+
+const HIDDEN_BRANCH_NAMES = new Set(["บางนา", "ทั้งหมด"]);
+const HIDDEN_BRANCH_IDS = new Set([
+  "c7522197-846f-412a-88db-4905bde06911", // บางนา
+]);
+
 export default function UploadPage() {
   const API_URL = process.env.NEXT_PUBLIC_API_URL!
   const router = useRouter();
@@ -32,6 +49,9 @@ export default function UploadPage() {
   const [profileOk, setProfileOk] = useState(false);
   const [emblaRef, emblaApi] = useEmblaCarousel({ dragFree: true });
   const [files, setFiles] = useState<File[]>([]);
+  const [selectedBranchId, setSelectedBranchId] = useState("");
+  const [branches, setBranches] = useState<BranchOption[]>([]);
+  const preferredBranch = usePreferredBranchId(branches);
   const [uploading, setUploading] = useState(false);
   const [showOptions, setShowOptions] = useState(false);
   const optionsRef = useRef<HTMLDivElement>(null);
@@ -128,6 +148,11 @@ export default function UploadPage() {
       return;
     }
 
+    if (!selectedBranchId) {
+      alert("กรุณาเลือกสาขา");
+      return;
+    }
+
     const token = localStorage.getItem("token");
     if (!token || !user) {
       goToLogin();
@@ -139,6 +164,7 @@ export default function UploadPage() {
       const formData = new FormData();
       const normalized = await normalizeReceiptFiles(files);
       normalized.forEach((file) => formData.append("images", file));
+      formData.append("selectedBranchId", selectedBranchId);
 
       const res = await fetch(`${API_URL}/receipt/upload`, {
         method: "POST",
@@ -212,6 +238,37 @@ export default function UploadPage() {
 
     fetchTerms();
   }, []);
+
+  useEffect(() => {
+    const fetchBranches = async () => {
+      try {
+        const res = await fetchWithAuth(`${API_URL}/shop/branch`);
+        if (!res.ok) throw new Error("Failed to fetch branches");
+        const data = await res.json();
+        const list = Array.isArray(data) ? data : [];
+        setBranches(
+          list.filter(
+            (b: BranchOption) =>
+              b &&
+              typeof b.id === "string" &&
+              typeof b.name === "string" &&
+              b.id !== "all" &&
+              !HIDDEN_BRANCH_IDS.has(b.id) &&
+              !HIDDEN_BRANCH_NAMES.has(b.name)
+          )
+        );
+      } catch (err) {
+        console.error("Failed to load branches", err);
+      }
+    };
+
+    fetchBranches();
+  }, [API_URL]);
+
+  useEffect(() => {
+    if (!preferredBranch.ready || !preferredBranch.id) return;
+    setSelectedBranchId((current) => current || preferredBranch.id || "");
+  }, [preferredBranch.ready, preferredBranch.id]);
 
   useEffect(() => {
     }, [emblaApi])
@@ -388,6 +445,18 @@ export default function UploadPage() {
               </div>
             </div>
 
+          </div>
+
+          <div className="mb-4">
+            <FormField label="เลือกสาขา" required>
+              <BranchFilter
+                includeAll={false}
+                branches={branches}
+                selectedId={selectedBranchId || null}
+                selectionReady={Boolean(selectedBranchId) || preferredBranch.ready}
+                onChange={(id) => setSelectedBranchId(id || "")}
+              />
+            </FormField>
           </div>
 
           <button

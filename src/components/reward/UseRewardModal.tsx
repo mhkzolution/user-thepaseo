@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { fetchWithAuth } from "@/lib/fetchWithAuth"
 import { useRouter } from "next/navigation";
 import Image from "next/image";
+import RedeemCodeTabs from "@/components/coupon/RedeemCodeTabs";
 
 interface UseRewardModalProps {
   show: boolean;
@@ -119,143 +120,123 @@ export default function UseRewardModal({ show, onClose, userRewardId }: UseRewar
   if (!show) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs overlay p-4"
-    >
-         <div className="fixed inset-0 z-50 bg-black/60 flex items-start justify-center overflow-y-auto pt-0 md:pb-0 pb-0">
-          <div className="bg-white max-w-2xl w-full shadow-lg animate-fade-in rounded-b-3xl">
+    <>
+      <div className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-black/50">
+        <div className="relative mx-auto min-h-full w-full max-w-2xl bg-white pb-28">
           {error && <p className="text-center p-6 text-red-500">{error}</p>}
 
-              {reward && (
-                <div className="relative overflow-hidden">
+          {reward && (
+            <div className="relative">
+              <button
+                onClick={onClose}
+                className="absolute top-6 right-6 z-10 h-8 w-8 rounded-full border border-gray-300 text-xl font-bold md:top-10 md:right-10"
+              >
+                X
+              </button>
 
-                  <button
-                      onClick={onClose}
-                      className="absolute md:top-10 top-6 md:right-10 right-6 blur2 border border-gray-300 h-8 w-8 rounded-full text-xl font-bold"
-            >
-                      X
-                  </button>
-                    {/* ✅ รหัส Redeem */}
-                  <div className="px-4 pt-4 md:pt-8 md:px-8">
-                    <div className="bg-paseo-hover rounded-xl py-4 text-center">
-                        <p className="text-gray-500 text-sm mb-1">รหัสสำหรับใช้รางวัล</p>
-                        <p className="text-2xl font-bold tracking-widest">
-                        {reward.redeemCode || "ไม่มีรหัส"}
-                        </p>
-                    </div>
+              <div className="px-4 pt-4 md:px-8 md:pt-8">
+                <RedeemCodeTabs
+                  redeemCode={reward.redeemCode}
+                  label="รหัสสำหรับใช้รางวัล"
+                />
+              </div>
 
-                  </div>
-
-                  {/* ✅ รูป */}
-                  <div className="p-4 md:p-8">
-                  {reward.reward?.imageUrl && (
-                      <Image
-                        width={600}
-                        height={600}
-                        src={reward.reward.imageUrl}
-                        alt={reward.reward.name}
-                        className="w-full h-full object-cover rounded-xl"
-                        unoptimized
-                        priority
-                        placeholder="blur"
-                        blurDataURL="/blur-placeholder.jpg"
-                      />
-                  )}
-                  </div>
-
-                  {/* ✅ รายละเอียด */}
-                  <div className="p-4 px-4 pt-0 md:px-8 md:pt-0">
-                    <div className="flex flex-col justify-between align-start gap-4 bg-white p-4 rounded-lg pb-10 md:mb-0 mb-0">
-
-                      <h1 className="text-sm font-bold">{reward.reward?.name}</h1>
-
-                      {reward.reward?.description && (
-                      <div className="mb-4">
-                          <div
-                          className="text-sm prose text-gray-700"
-                          dangerouslySetInnerHTML={{ __html: reward.reward?.description }}
-                          />
-                      </div>
-                      )}
-
-                    </div>
-                  </div>
-
-                  {/* ✅ ปุ่มใช้งาน */}
-                  <div className="md:relative md:bottom-0 md:border-0 md:rounded-xl fixed bottom-0 max-w-2xl mx-auto bg-white w-full p-4 md:p-6 border rounded-t-xl">
-                  {!reward.used && (
-                      <button
-                      onClick={() => setShowConfirm(true)}
-                      className="btn-main w-full"
-                      >
-                      กดใช้รางวัลนี้
-                      </button>
-                  )}
-                  {reward.used && (
-                      <p className="text-center text-green-600 font-medium">
-                      ✅ ใช้แล้วเมื่อ{" "}
-                      {reward.usedAt
-                          ? new Date(reward.usedAt).toLocaleString("th-TH")
-                          : "ไม่ทราบเวลา"}
-                      </p>
-                  )}
-                    
-                  </div>
-                </div>
+              <div className="p-4 md:p-8">
+                {reward.reward?.imageUrl && (
+                  <Image
+                    width={600}
+                    height={600}
+                    src={reward.reward.imageUrl}
+                    alt={reward.reward.name}
+                    className="h-auto w-full rounded-xl object-cover"
+                    unoptimized
+                    priority
+                    placeholder="blur"
+                    blurDataURL="/blur-placeholder.jpg"
+                  />
                 )}
+              </div>
+
+              <div className="px-4 pt-0 md:px-8">
+                <div className="flex flex-col items-start gap-4 rounded-lg bg-white p-4">
+                  <h1 className="text-sm font-bold">{reward.reward?.name}</h1>
+
+                  {reward.reward?.description && (
+                    <div
+                      className="prose max-w-none text-sm text-gray-700"
+                      dangerouslySetInnerHTML={{ __html: reward.reward?.description }}
+                    />
+                  )}
+                </div>
+              </div>
             </div>
-
-            {/* ✅ Modal ยืนยันการใช้ */}
-            {showConfirm && (
-                <div
-                className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-40 z-[60]"
-                style={{ backdropFilter: "blur(2px)" }}
-                >
-                <div className="bg-white rounded-xl shadow-lg p-6 w-80 space-y-4 text-center">
-                    <h2 className="text-xl font-bold">ยืนยันการใช้รางวัล</h2>
-                    <p className="text-sm text-gray-600">
-                    เมื่อกดยืนยันแล้วจะไม่สามารถย้อนกลับได้
-                    </p>
-
-                    <div className="flex gap-2 justify-center mt-4">
-                    <button
-                        onClick={() => setShowConfirm(false)}
-                        className="px-4 py-2 border rounded-lg text-gray-600 hover:bg-gray-100"
-                    >
-                        ยกเลิก
-                    </button>
-                    <button
-                        onClick={handleUseReward}
-                        disabled={usingReward}
-                        className="px-4 py-2 bg-paseo text-white rounded-lg hover:bg-paseo-dark"
-                    >
-                        {usingReward ? "กำลังใช้..." : "ยืนยันใช้รางวัล"}
-                    </button>
-                    </div>
-                </div>
-                </div>
-            )}
-
-            {/* ✅ Modal หลังใช้สำเร็จ */}
-            {successMessage && (
-                <div
-                className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-40 z-[70]"
-                style={{ backdropFilter: "blur(2px)" }}
-                >
-                <div className="bg-white p-6 rounded-xl shadow-md max-w-sm w-full text-center">
-                    <h2 className="text-lg font-semibold mb-2">{successMessage}</h2>
-                    <p className="text-gray-600 mb-4">คุณสามารถกลับไปยังหน้ารางวัลของคุณได้</p>
-
-                    <button
-                    onClick={handleSuccessClose}
-                    className="px-4 py-2 rounded-lg bg-paseo text-white font-semibold hover:bg-paseo-dark transition"
-                    >
-                    ตกลง
-                    </button>
-                </div>
-            </div>
-        )}
+          )}
         </div>
-    </div>
+      </div>
+
+      {reward && (
+        <div className="fixed bottom-0 left-0 right-0 z-[55] mx-auto w-full max-w-2xl border-t bg-white p-4 pb-safe-action md:p-6">
+            {!reward.used && (
+              <button
+                onClick={() => setShowConfirm(true)}
+                className="btn-main w-full"
+              >
+                กดใช้รางวัลนี้
+              </button>
+            )}
+            {reward.used && (
+              <p className="text-center font-medium text-green-600">
+                ✅ ใช้แล้วเมื่อ{" "}
+                {reward.usedAt
+                  ? new Date(reward.usedAt).toLocaleString("th-TH")
+                  : "ไม่ทราบเวลา"}
+              </p>
+            )}
+          </div>
+      )}
+
+      {showConfirm && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 px-4">
+          <div className="w-80 space-y-4 rounded-xl bg-white p-6 text-center shadow-lg">
+            <h2 className="text-xl font-bold">ยืนยันการใช้รางวัล</h2>
+            <p className="text-sm text-gray-600">
+              เมื่อกดยืนยันแล้วจะไม่สามารถย้อนกลับได้
+            </p>
+
+            <div className="mt-4 flex justify-center gap-2">
+              <button
+                onClick={() => setShowConfirm(false)}
+                className="rounded-lg border px-4 py-2 text-gray-600 hover:bg-gray-100"
+              >
+                ยกเลิก
+              </button>
+              <button
+                onClick={handleUseReward}
+                disabled={usingReward}
+                className="rounded-lg bg-paseo px-4 py-2 text-white hover:bg-paseo-dark"
+              >
+                {usingReward ? "กำลังใช้..." : "ยืนยันใช้รางวัล"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {successMessage && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 px-4">
+          <div className="w-full max-w-sm rounded-xl bg-white p-6 text-center shadow-md">
+            <h2 className="mb-2 text-lg font-semibold">{successMessage}</h2>
+            <p className="mb-4 text-gray-600">คุณสามารถกลับไปยังหน้ารางวัลของคุณได้</p>
+
+            <button
+              onClick={handleSuccessClose}
+              className="rounded-lg bg-paseo px-4 py-2 font-semibold text-white transition hover:bg-paseo-dark"
+            >
+              ตกลง
+            </button>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
