@@ -10,12 +10,13 @@ import FavoriteButton from '@/components/FavoriteButton/page';
 import { CiCalendar } from "react-icons/ci";
 import ShareButton from '@/components/ShareButton/page';
 import Loading from '@/components/loading';
-import UserProfile from '@/components/UserProfile/page';
 import HeaderMobile from '@/components/HeaderMobile/page';
+import DetailHeroLayout from "@/components/DetailHeroLayout/page";
+import DetailHeroImage from "@/components/DetailHeroImage/page";
 import UseRewardModal from "@/components/reward/UseRewardModal";
 import AuthRequiredScreen from "@/components/AuthRequiredScreen/page";
 import { dateFromBangkokWallClock } from "@/lib/bangkokDate";
-import BranchBadge, { BranchLine, branchSummary } from "@/components/branch/BranchBadge";
+import { BranchLine, branchSummary } from "@/components/branch/BranchBadge";
 import { useMemberBranches } from "@/lib/useMemberBranches";
 import type { BranchRef } from "@/lib/branch-badge";
 
@@ -289,167 +290,149 @@ const handleJoin = async () => {
     );
   };
 
-  return (
-      <div className="pt-16">
-        <HeaderMobile />
+  const heroImage = (
+    <DetailHeroImage
+      src={reward.imageUrl}
+      alt={reward.name}
+      branches={reward.branches}
+      allBranches={memberBranches}
+    />
+  );
 
-        <div
-          className="page-enter relative max-w-2xl mx-auto md:pt-10 md:pb-0 pb-safe-clear-action mb-4 md:mb-10 pt-8 md:mt-6 mt-0 bg-white rounded-3xl flex flex-col md:gap-6 gap-4 min-w-0 overflow-x-hidden"
-        >
-  
-          <div className="px-6 md:px-10">
-            {reward.imageUrl && (
-              <div className="relative">
-                <BranchBadge branches={reward.branches} allBranches={memberBranches} />
+  const actionsRow = (
+    <div className="w-full flex flex-row justify-end px-4 py-2 items-center gap-4">
+      {user?.id && (
+        <FavoriteButton targetId={reward.id} targetType="REWARD" />
+      )}
+      <ShareButton title={reward?.name || "REWARD"} linkShare={reward?.linkShare} />
+    </div>
+  );
+
+  const detailBody = (
+    <>
+      <div className="px-6 md:px-10 min-w-0">
+        <div className="flex flex-row justify-between items-start px-6 min-w-0">
+          <h1 className="text-sm font-bold text-center min-w-0 w-full break-words [overflow-wrap:anywhere]">
+            {reward.name}
+          </h1>
+        </div>
+      </div>
+
+      <div className="px-4 md:px-10 min-w-0">
+        <div className="flex flex-row justify-between items-start gap-4 bg-paseo-hover md:p-6 p-4 px-4 rounded-xl min-w-0 w-full overflow-hidden">
+          <div className="flex flex-col gap-2 min-w-0 w-full">
+            <div className="flex flex-row items-start gap-2 min-w-0">
+              <CiCalendar size={32} className="shrink-0" />
+              <p className="text-sm text-black min-w-0 break-words [overflow-wrap:anywhere]">
+                วันที่ {formatThai(startDate)} - {formatThai(endDate)} นี้
+              </p>
+            </div>
+
+            {reward.pointCost > 0 && (
+              <div className="flex flex-row items-start gap-2 min-w-0">
                 <Image
-                  width={600}
-                  height={600}
-                  src={reward.imageUrl}
-                  alt={reward.name}
-                  className="w-full h-full object-cover rounded-xl"
+                  src="/icon/icon-point.png"
+                  alt="Thepaseo"
+                  width={100}
+                  height={100}
+                  className="w-6 h-6 object-contain shrink-0"
                   unoptimized
-                  priority
-                  placeholder="blur"
-                  blurDataURL="/blur-placeholder.jpg"
                 />
+                <p className="text-sm text-black min-w-0 break-words [overflow-wrap:anywhere]">
+                  จำนวนพอยท์ : {reward.pointCost} พอยท์
+                </p>
               </div>
             )}
 
-            <div className="w-full flex flex-row justify-end px-4 py-2 items-center gap-4">
-              {user?.id && (
-                <FavoriteButton
-                  targetId={reward.id}
-                  targetType="REWARD"
+            {reward.pointEarn > 0 && (
+              <div className="flex flex-row items-start gap-2 min-w-0">
+                <Image
+                  src="/icon/icon-point.png"
+                  alt="Thepaseo"
+                  width={100}
+                  height={100}
+                  className="w-6 h-6 object-contain shrink-0"
+                  unoptimized
                 />
-              )}
-              
-              <ShareButton
-                title={reward?.name || "REWARD"}
-                linkShare={reward?.linkShare}
+                <p className="text-sm text-black min-w-0 break-words [overflow-wrap:anywhere]">
+                  ผู้เข้าร่วมจะได้รับ: {reward.pointEarn} พอยท์
+                </p>
+              </div>
+            )}
+
+            <div className="flex flex-row items-start gap-2 min-w-0">
+              <Image
+                src="/icon/icon-point.png"
+                alt="Thepaseo"
+                width={100}
+                height={100}
+                className="w-6 h-6 object-contain shrink-0"
+                unoptimized
+              />
+              <p className="text-sm text-black min-w-0 break-words [overflow-wrap:anywhere]">
+                พอยท์ของคุณ : {pointBalance} พอยท์
+              </p>
+            </div>
+            <BranchLine branches={reward.branches} allBranches={memberBranches} />
+          </div>
+        </div>
+      </div>
+
+      <div className="px-6 md:px-10 min-w-0">
+        <div className="flex flex-col justify-between items-start gap-4 min-w-0 w-full">
+          {reward.description && (
+            <div className="mb-4 min-w-0 w-full overflow-hidden">
+              <span className="text-base font-bold">รายละเอียด</span>
+              <div
+                className="text-sm prose max-w-none text-gray-700 break-words [overflow-wrap:anywhere] [&_*]:max-w-full [&_*]:break-words [&_*]:whitespace-normal [&_img]:h-auto"
+                dangerouslySetInnerHTML={{ __html: reward.description }}
               />
             </div>
-          </div>
+          )}
 
-          <div className="px-6 md:px-10 min-w-0">
-            <div className="flex flex-row justify-between items-start px-6 min-w-0">
-              <h1 className="text-sm font-bold text-center min-w-0 w-full break-words [overflow-wrap:anywhere]">
-                {reward.name}
-              </h1>
+          {reward.terms && (
+            <div className="mb-4 min-w-0 w-full overflow-hidden">
+              <span className="text-base font-bold">เงื่อนไข</span>
+              <div
+                className="text-sm prose max-w-none text-gray-700 break-words [overflow-wrap:anywhere] [&_*]:max-w-full [&_*]:break-words [&_*]:whitespace-normal [&_img]:h-auto"
+                dangerouslySetInnerHTML={{ __html: reward.terms }}
+              />
             </div>
-          </div>
+          )}
 
-          <div className="px-4 md:px-10 min-w-0">
-            <div className="flex flex-row justify-between items-start gap-4 bg-paseo-hover md:p-6 p-4 px-4 rounded-xl min-w-0 w-full overflow-hidden">
-              <div className="flex flex-col gap-2 min-w-0 w-full">
-                <div className="flex flex-row items-start gap-2 min-w-0">
-                  <CiCalendar size={32} className="shrink-0" />
-                  <p className="text-sm text-black min-w-0 break-words [overflow-wrap:anywhere]">
-                    วันที่ {formatThai(startDate)} - {formatThai(endDate)} นี้
-                  </p>
-                </div>
-  
-                {reward.pointCost > 0 && 
-                <div className="flex flex-row items-start gap-2 min-w-0">
-                  <Image
-                    src="/icon/icon-point.png"
-                    alt="Thepaseo"
-                    width={100}
-                    height={100}
-                    className="w-6 h-6 object-contain shrink-0"
-                    unoptimized
-                    priority
-                  />
-                  <p className="text-sm text-black min-w-0 break-words [overflow-wrap:anywhere]">จำนวนพอยท์ : {reward.pointCost} พอยท์</p>
-                </div>
-                }
-  
-                {reward.pointEarn > 0 && 
-                <div className="flex flex-row items-start gap-2 min-w-0">
-                  <Image
-                    src="/icon/icon-point.png"
-                    alt="Thepaseo"
-                    width={100}
-                    height={100}
-                    className="w-6 h-6 object-contain shrink-0"
-                    unoptimized
-                    priority
-                  />
-                  <p className="text-sm text-black min-w-0 break-words [overflow-wrap:anywhere]">ผู้เข้าร่วมจะได้รับ: {reward.pointEarn} พอยท์</p>
-                </div>
-                }
-  
-                <div className="flex flex-row items-start gap-2 min-w-0">
-                  <Image
-                    src="/icon/icon-point.png"
-                    alt="Thepaseo"
-                    width={100}
-                    height={100}
-                    className="w-6 h-6 object-contain shrink-0"
-                    unoptimized
-                    priority
-                  />
-                  <p className="text-sm text-black min-w-0 break-words [overflow-wrap:anywhere]">
-                    พอยท์ของคุณ : {pointBalance} พอยท์
-                  </p>
-                </div>
-                <BranchLine branches={reward.branches} allBranches={memberBranches} />
-                
-              </div>
-  
+          {(reward.locationLabel || branchSummary(reward.branches, memberBranches)) && (
+            <div className="mb-4 min-w-0 w-full overflow-hidden">
+              <span className="text-base font-bold">จุดแลกรับของราลวัล</span>
+              {reward.locationLabel && (
+                <p className="text-sm text-gray-700 break-words [overflow-wrap:anywhere]">
+                  {reward.locationLabel}
+                </p>
+              )}
+              {branchSummary(reward.branches, memberBranches) && (
+                <p className="text-sm text-gray-700 break-words [overflow-wrap:anywhere]">
+                  สาขา: {branchSummary(reward.branches, memberBranches)}
+                </p>
+              )}
             </div>
-            
-          </div>
-
-        <div className="px-6 md:px-10 min-w-0">
-          <div className="flex flex-col justify-between items-start gap-4 min-w-0 w-full">
-            {reward.description && (
-              <div className="mb-4 min-w-0 w-full overflow-hidden">
-                <span className="text-base font-bold">รายละเอียด</span>
-                <div
-                  className="text-sm prose max-w-none text-gray-700 break-words [overflow-wrap:anywhere] [&_*]:max-w-full [&_*]:break-words [&_*]:whitespace-normal [&_img]:h-auto"
-                  dangerouslySetInnerHTML={{ __html: reward.description }}
-                />
-              </div>
-            )}
-
-            {reward.terms && (
-              <div className="mb-4 min-w-0 w-full overflow-hidden">
-                <span className="text-base font-bold">เงื่อนไข</span>
-                <div
-                  className="text-sm prose max-w-none text-gray-700 break-words [overflow-wrap:anywhere] [&_*]:max-w-full [&_*]:break-words [&_*]:whitespace-normal [&_img]:h-auto"
-                  dangerouslySetInnerHTML={{ __html: reward.terms }}
-                />
-              </div>
-            )}
-
-            {(reward.locationLabel || branchSummary(reward.branches, memberBranches)) && 
-              <div className="mb-4 min-w-0 w-full overflow-hidden">
-                <span className="text-base font-bold">จุดแลกรับของราลวัล</span>
-                {reward.locationLabel && (
-                  <p className="text-sm text-gray-700 break-words [overflow-wrap:anywhere]">{reward.locationLabel}</p>
-                )}
-                {branchSummary(reward.branches, memberBranches) && (
-                  <p className="text-sm text-gray-700 break-words [overflow-wrap:anywhere]">
-                    สาขา: {branchSummary(reward.branches, memberBranches)}
-                  </p>
-                )}
-              </div>
-            }
-          </div>
-
+          )}
         </div>
+      </div>
+    </>
+  );
 
-        {/* ✅ ปุ่มรับคูปอง */}
-        <div className="md:relative md:bottom-0 md:border-0 md:rounded-xl fixed bottom-0 max-w-2xl mx-auto bg-white w-full p-2 pb-safe-action md:p-8 border">
-          {renderButton()}
-        </div>
+  const footerBar = (
+    <div className="md:relative md:bottom-0 md:border-0 md:rounded-xl fixed bottom-0 z-[60] max-w-2xl mx-auto bg-white w-full p-2 pb-safe-action md:p-8 border">
+      {renderButton()}
+    </div>
+  );
 
-        {/* ✅ Modal ยืนยันการแลก */}
-        {showConfirmModal && (
+  const modals = (
+    <>
+      {showConfirmModal && (
         <div
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
-              style={{ backdropFilter: "blur(2px)" }}
-            >
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
+          style={{ backdropFilter: "blur(2px)" }}
+        >
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-2">
             <div className="bg-white p-6 rounded-xl shadow-md max-w-sm w-full text-center">
               <h2 className="text-sm font-semibold mb-2">ยืนยันการแลก</h2>
@@ -481,17 +464,48 @@ const handleJoin = async () => {
             </div>
           </div>
         </div>
-        )}
+      )}
 
-        {/* ✅ Modal หลังแลกรางวัลสำเร็จ */}
-        <UseRewardModal
-          show={showUseModal}
-          onClose={() => setShowUseModal(false)}
-          userRewardId={userRewardId}
-        />
+      <UseRewardModal
+        show={showUseModal}
+        onClose={() => setShowUseModal(false)}
+        userRewardId={userRewardId}
+      />
+    </>
+  );
 
-
+  return (
+    <>
+      {/* Mobile: sticky hero outside white content */}
+      <div className="md:hidden">
+        <DetailHeroLayout
+          hero={<div className="px-4 pb-2">{heroImage}</div>}
+          heroClassName="px-0"
+          clearFixedFooter
+          contentClassName="pt-2"
+          footer={footerBar}
+        >
+          <div className="px-6">{actionsRow}</div>
+          {detailBody}
+        </DetailHeroLayout>
       </div>
-    </div>
+
+      {/* Desktop: original in-card hero layout */}
+      <div className="hidden md:block pt-16">
+        <HeaderMobile />
+        <div className="page-enter relative max-w-2xl mx-auto md:pt-10 md:pb-0 pb-safe-clear-action mb-4 md:mb-10 pt-8 md:mt-6 mt-0 bg-white rounded-3xl flex flex-col md:gap-6 gap-4 min-w-0">
+          <div className="px-6 md:px-10">
+            {heroImage}
+            {actionsRow}
+          </div>
+          {detailBody}
+          <div className="relative border-0 rounded-xl bg-white w-full p-8">
+            {renderButton()}
+          </div>
+        </div>
+      </div>
+
+      {modals}
+    </>
   );
 }

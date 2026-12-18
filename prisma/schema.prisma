@@ -356,6 +356,12 @@ model User {
   otpExpiry              DateTime?
   lastLogin              DateTime?
   isPhoneVerified        Boolean                 @default(false)
+  // Account deletion lifecycle (Tranche A WP0 Expand prep — NO migration under DEC-09 Option C)
+  accountStatus          AccountStatus           @default(ACTIVE)
+  tokenVersion           Int                     @default(0)
+  deletionRequestedAt    DateTime?
+  scheduledDeletionAt    DateTime?
+  deletedAt              DateTime?
   auditLogs              AuditLog[]              @relation("AdminAudit")
   campaignParticipations CampaignParticipation[]
   eventRegistrations     EventRegistration[]
@@ -382,8 +388,13 @@ model User {
   miniGamePlayLogs       MiniGamePlayLog[]
   miniGameCheckIns       MiniGameCheckIn[]
   searchHistory          UserSearchHistory[]
+  accountDeletionRequests AccountDeletionRequest[] @relation("DeletionRequestUser")
+  deletionRequestsAsAdmin AccountDeletionRequest[] @relation("DeletionRequestAdmin")
+  restoredDeletionRequests AccountDeletionRequest[] @relation("DeletionRequestRestoredBy")
+  claimingDeletionRequests AccountDeletionRequest[] @relation("DeletionRequestClaimAdmin")
 
   @@index([branchId], map: "User_branchId_fkey")
+  @@index([accountStatus, scheduledDeletionAt])
 }
 
 model Permission {
@@ -786,15 +797,66 @@ model Promotion {
 }
 
 model AuditLog {
-  id          String   @id @default(uuid())
-  adminId     String
+  id          String         @id @default(uuid())
+  // Account deletion (Design Final §2.4): adminId only for ADMIN actions; MEMBER/SYSTEM have none.
+  adminId     String?
+  actorType   AuditActorType @default(ADMIN)
   action      String
   targetId    String?
-  description String?  @db.Text
-  createdAt   DateTime @default(now())
-  admin       User     @relation("AdminAudit", fields: [adminId], references: [id])
+  description String?        @db.Text
+  createdAt   DateTime       @default(now())
+  admin       User?          @relation("AdminAudit", fields: [adminId], references: [id], onDelete: Restrict)
 
   @@index([adminId], map: "AuditLog_adminId_fkey")
+}
+
+// =============================================================================
+// Account deletion — Tranche A WP0 Expand (schema prep only)
+// DEC-09 Option C: NO prisma migrate / NO migration SQL under current auth.
+// Gate 1 OPEN: do NOT finalize generated STORED UNIQUE(unresolvedUserId) SQL here.
+// Uniqueness for PENDING|PROCESSING|FAILED is enforced in application TX until Gate 1.
+// Omit cron lease reclaim fields (Amendment Option B). Claim fencing via processingClaimToken.
+// AuditLog.adminId remains required (Admin-only Tranche A; no nullable actorType yet).
+// =============================================================================
+model AccountDeletionRequest {
+  id                     String                 @id @default(uuid())
+  userId                 String
+  status                 DeletionRequestStatus  @default(PENDING)
+  initiatedBy            DeletionInitiator
+  initiatedByAdminId     String?
+  reason                 String?                @db.Text
+  requestedAt            DateTime               @default(now())
+  scheduledDeletionAt    DateTime
+  processingStartedAt    DateTime?
+  processingCompletedAt  DateTime?
+  processingClaimToken   String?
+  claimingAdminId        String?
+  failureReason          String?                @db.Text
+  checkpoints            Json?
+  lastProgressAt         DateTime?
+  // Durable dispatch / outbox (AMD-T1 Condition A) — runtime handoff A1 DEFERRED
+  dispatchStatus         DeletionDispatchStatus?
+  dispatchAttemptCount   Int                    @default(0)
+  lastDispatchAt         DateTime?
+  lastDispatchError      String?                @db.Text
+  dispatchAttemptId      String?
+  dispatchAttemptState   DeletionAttemptState   @default(NONE)
+  restoredAt             DateTime?
+  restoredByAdminId      String?
+  restoreReason          String?                @db.Text
+  cancelledAt            DateTime?
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
+
+  user                   User                   @relation("DeletionRequestUser", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  initiatedByAdmin       User?                  @relation("DeletionRequestAdmin", fields: [initiatedByAdminId], references: [id])
+  restoredByAdmin        User?                  @relation("DeletionRequestRestoredBy", fields: [restoredByAdminId], references: [id])
+  claimingAdmin          User?                  @relation("DeletionRequestClaimAdmin", fields: [claimingAdminId], references: [id])
+
+  @@index([userId, status])
+  @@index([status, scheduledDeletionAt])
+  @@index([dispatchStatus])
+  @@index([dispatchAttemptId])
 }
 
 model RewardRedemptionCode {
@@ -851,6 +913,45 @@ enum Role {
   ADMINMARKETING
   CRMMANAGEMENT
   STAFF
+}
+
+enum AccountStatus {
+  ACTIVE
+  PENDING_DELETION
+  DELETED
+}
+
+enum DeletionRequestStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum DeletionInitiator {
+  MEMBER
+  ADMIN
+}
+
+enum AuditActorType {
+  MEMBER
+  ADMIN
+  SYSTEM
+}
+
+enum DeletionDispatchStatus {
+  PENDING_DISPATCH
+  DISPATCHED
+  DISPATCH_FAILED
+}
+
+enum DeletionAttemptState {
+  NONE
+  ACTIVE
+  COMPLETED
+  ABORTED
+  STALE
 }
 
 enum Gender {

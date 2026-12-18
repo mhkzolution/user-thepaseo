@@ -11,9 +11,10 @@ import { CiCalendar } from "react-icons/ci";
 import HeaderMobile from '@/components/HeaderMobile/page';
 import ShareButton from "@/components/ShareButton/page";
 import Loading from "@/components/loading";
-import UserProfile from '@/components/UserProfile/page';
+import DetailHeroLayout from "@/components/DetailHeroLayout/page";
+import DetailHeroImage from "@/components/DetailHeroImage/page";
 import { dateFromBangkokWallClock } from "@/lib/bangkokDate";
-import BranchBadge, { BranchLine, branchSummary } from "@/components/branch/BranchBadge";
+import { BranchLine, branchSummary } from "@/components/branch/BranchBadge";
 import { useMemberBranches } from "@/lib/useMemberBranches";
 import type { BranchRef } from "@/lib/branch-badge";
 
@@ -295,187 +296,192 @@ export default function EventSinglePage() {
     );
   };
 
-  return (
-      <div className="pt-16">
-        <HeaderMobile />
-      
-        <div
-          className="page-enter relative max-w-2xl mx-auto md:pt-10 md:pb-0 pb-30 md:mb-10 pt-8 md:mt-6 mt-0 bg-white rounded-3xl flex flex-col md:gap-6 gap-4"
-        >
-  
-          <div className="px-6 md:px-10">
-            {event.imageUrl && (
-              <div className="relative">
-                <BranchBadge branches={event.branches} allBranches={memberBranches} />
+  const heroImage = (
+    <DetailHeroImage
+      src={event.imageUrl}
+      alt={event.name}
+      branches={event.branches}
+      allBranches={memberBranches}
+    />
+  );
+
+  const actionsRow = (
+    <div className="w-full flex flex-row justify-end px-4 py-2 items-center gap-4">
+      {user?.id && (
+        <FavoriteButton targetId={event.id} targetType="EVENT" />
+      )}
+      <ShareButton title={event?.name || "Event"} linkShare={event?.linkShare} />
+    </div>
+  );
+
+  const detailBody = (
+    <>
+      <div className="px-6 md:px-10">
+        <div className="flex flex-row justify-between align-start px-6">
+          <h1 className="text-sm font-bold text-center">{event.name}</h1>
+        </div>
+      </div>
+
+      <div className="px-4 md:px-10">
+        <div className="flex flex-row justify-between align-start gap-4 bg-paseo-hover md:p-6 p-4 px-4 rounded-xl">
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-row item-center align-center gap-2">
+              <CiCalendar size={32} />
+              <p className="text-sm text-black">
+                วันที่ {formatThai(startDate)} - {formatThai(endDate)} นี้
+              </p>
+            </div>
+
+            {event.pointCost > 0 && (
+              <div className="flex flex-row item-center align-center gap-2">
                 <Image
-                  width={600}
-                  height={600}
-                  src={event.imageUrl}
-                  alt={event.name}
-                  className="w-full h-full object-cover rounded-xl"
+                  src="/icon/icon-point.png"
+                  alt="Thepaseo"
+                  width={100}
+                  height={100}
+                  className="w-6 h-6 object-contain"
                   unoptimized
-                  priority
-                  placeholder="blur"
-                  blurDataURL="/blur-placeholder.jpg"
                 />
-              </div>
-            )}
-
-        <div className="w-full flex flex-row justify-end px-4 py-2 items-center gap-4">
-            {user?.id && (
-              <FavoriteButton
-                targetId={event.id}
-                targetType="EVENT"
-              />
-            )}
-            
-            <ShareButton
-              title={event?.name || "Event"}
-              linkShare={event?.linkShare}
-            />
-          </div>
-        </div>
-
-        <div className="px-6 md:px-10">
-          <div className="flex flex-row justify-between align-start px-6">
-            <h1 className="text-sm font-bold text-center">{event.name}</h1>
-          </div>
-        </div>
-
-        <div className="px-4 md:px-10">
-          <div className="flex flex-row justify-between align-start gap-4 bg-paseo-hover md:p-6 p-4 px-4 rounded-xl">
-            <div className="flex flex-col gap-2">
-              <div className="flex flex-row item-center align-center gap-2">
-                <CiCalendar size={32} />
-                <p className="text-sm text-black">
-                  วันที่ {formatThai(startDate)} - {formatThai(endDate)} นี้
-                </p>
-              </div>
-
-              {event.pointCost > 0 && 
-              <div className="flex flex-row item-center align-center gap-2">
-                <Image
-                    src="/icon/icon-point.png"
-                    alt="Thepaseo"
-                    width={100}
-                    height={100}
-                    className="w-6 h-6 object-contain"
-                    unoptimized
-                    priority
-                  />
                 <p className="text-sm text-black">จำนวนพอยท์ : {event.pointCost} พอยท์</p>
               </div>
-              }
+            )}
 
-              {event.pointEarn > 0 && 
+            {event.pointEarn > 0 && (
               <div className="flex flex-row item-center align-center gap-2">
-                  <Image
-                    src="/icon/icon-point.png"
-                    alt="Thepaseo"
-                    width={100}
-                    height={100}
-                    className="w-6 h-6 object-contain"
-                    unoptimized
-                    priority
-                  />
+                <Image
+                  src="/icon/icon-point.png"
+                  alt="Thepaseo"
+                  width={100}
+                  height={100}
+                  className="w-6 h-6 object-contain"
+                  unoptimized
+                />
                 <p className="text-sm text-black">ผู้เข้าร่วมจะได้รับ: {event.pointEarn} พอยท์</p>
               </div>
-              }
+            )}
 
-              {eventDefinesPoints && (
+            {eventDefinesPoints && (
               <div className="flex flex-row item-center align-center gap-2">
-                  <Image
-                    src="/icon/icon-point.png"
-                    alt="Thepaseo"
-                    width={100}
-                    height={100}
-                    className="w-6 h-6 object-contain"
-                    unoptimized
-                    priority
-                  />
+                <Image
+                  src="/icon/icon-point.png"
+                  alt="Thepaseo"
+                  width={100}
+                  height={100}
+                  className="w-6 h-6 object-contain"
+                  unoptimized
+                />
                 <p className="text-sm text-black">
                   พอยท์ของคุณ : {pointBalance} พอยท์
                 </p>
               </div>
-              )}
-              <BranchLine branches={event.branches} allBranches={memberBranches} />
-              
+            )}
+            <BranchLine branches={event.branches} allBranches={memberBranches} />
+          </div>
+        </div>
+      </div>
+
+      <div className="px-6 md:px-10">
+        <div className="flex flex-col justify-between align-start gap-4">
+          {event.description && (
+            <div className="mb-4">
+              <span className="text-base font-bold">รายละเอียด</span>
+              <div
+                className="text-sm prose text-gray-700"
+                dangerouslySetInnerHTML={{ __html: event.description }}
+              />
             </div>
+          )}
 
-          </div>
-          
-        </div>
+          {event.terms && (
+            <div className="mb-4">
+              <span className="text-base font-bold">เงื่อนไข</span>
+              <div
+                className="text-sm prose text-gray-700"
+                dangerouslySetInnerHTML={{ __html: event.terms }}
+              />
+            </div>
+          )}
 
-        <div className="px-6 md:px-10">
-          <div className="flex flex-col justify-between align-start gap-4">
-            {event.description && (
-              <div className="mb-4">
-                <span className="text-base font-bold">รายละเอียด</span>
-                <div
-                  className="text-sm prose text-gray-700"
-                  dangerouslySetInnerHTML={{ __html: event.description }}
-                />
-              </div>
-            )}
-
-            {event.terms && (
-              <div className="mb-4">
-                <span className="text-base font-bold">เงื่อนไข</span>
-                <div
-                  className="text-sm prose text-gray-700"
-                  dangerouslySetInnerHTML={{ __html: event.terms }}
-                />
-              </div>
-            )}
-
-            {branchSummary(event.branches, memberBranches) && (
-              <div className="mb-4">
-                <span className="text-base font-bold">สาขา</span>
-                <p className="text-sm text-gray-700">
-                  {branchSummary(event.branches, memberBranches)}
-                </p>
-              </div>
-            )}
-
-          </div>
-
-        </div>
-
-        {/* ✅ ปุ่มเข้าร่วม */}
-        <div className="md:relative md:bottom-0 md:border-0 md:rounded-xl fixed bottom-0 max-w-2xl mx-auto bg-white w-full p-2 pb-6 md:p-8 border">
-          {renderJoinButton()}
-        </div>
-
-        {/* ✅ Modal ยืนยัน */}
-        {showConfirmModal && (
-          <div className="fixed inset-0 flex items-center justify-center bg-black/50 z-50">
-            <div className="bg-white p-6 rounded-xl max-w-sm w-full text-center shadow-lg">
-              <h2 className="text-sm font-semibold mb-2">ยืนยันการเข้าร่วม</h2>
-              <p className="text-gray-700 mb-4">
-                คุณต้องการเข้าร่วมกิจกรรมนี้ โดยใช้ {event.pointCost} พอยท์หรือไม่?
+          {branchSummary(event.branches, memberBranches) && (
+            <div className="mb-4">
+              <span className="text-base font-bold">สาขา</span>
+              <p className="text-sm text-gray-700">
+                {branchSummary(event.branches, memberBranches)}
               </p>
-              <div className="flex justify-center gap-3">
-                <button
-                  onClick={() => setShowConfirmModal(false)}
-                  className="px-4 py-2 border rounded-2xl shadow-md hover:bg-gray-100"
-                >
-                  ยกเลิก
-                </button>
-                <button
-                  onClick={async () => {
-                    setShowConfirmModal(false);
-                    await handleJoin();
-                  }}
-                  className="px-4 py-2 bg-paseo text-white rounded-2xl shadow-md font-semibold"
-                >
-                  ยืนยัน
-                </button>
-              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </>
+  );
+
+  const footerBar = (
+    <div className="md:relative md:bottom-0 md:border-0 md:rounded-xl fixed bottom-0 z-[60] max-w-2xl mx-auto bg-white w-full p-2 pb-safe-action md:p-8 border">
+      {renderJoinButton()}
+    </div>
+  );
+
+  const modals = (
+    <>
+      {showConfirmModal && (
+        <div className="fixed inset-0 flex items-center justify-center bg-black/50 z-50">
+          <div className="bg-white p-6 rounded-xl max-w-sm w-full text-center shadow-lg">
+            <h2 className="text-sm font-semibold mb-2">ยืนยันการเข้าร่วม</h2>
+            <p className="text-gray-700 mb-4">
+              คุณต้องการเข้าร่วมกิจกรรมนี้ โดยใช้ {event.pointCost} พอยท์หรือไม่?
+            </p>
+            <div className="flex justify-center gap-3">
+              <button
+                onClick={() => setShowConfirmModal(false)}
+                className="px-4 py-2 border rounded-2xl shadow-md hover:bg-gray-100"
+              >
+                ยกเลิก
+              </button>
+              <button
+                onClick={async () => {
+                  setShowConfirmModal(false);
+                  await handleJoin();
+                }}
+                className="px-4 py-2 bg-paseo text-white rounded-2xl shadow-md font-semibold"
+              >
+                ยืนยัน
+              </button>
+            </div>
           </div>
         </div>
       )}
-        
+    </>
+  );
+
+  return (
+    <>
+      <div className="md:hidden">
+        <DetailHeroLayout
+          hero={<div className="px-4 pb-2">{heroImage}</div>}
+          clearFixedFooter
+          contentClassName="pt-2"
+          footer={footerBar}
+        >
+          <div className="px-6">{actionsRow}</div>
+          {detailBody}
+        </DetailHeroLayout>
       </div>
-    </div>
+
+      <div className="hidden md:block pt-16">
+        <HeaderMobile />
+        <div className="page-enter relative max-w-2xl mx-auto md:pt-10 md:pb-0 pb-safe-clear-action md:mb-10 pt-8 md:mt-6 mt-0 bg-white rounded-3xl flex flex-col md:gap-6 gap-4">
+          <div className="px-6 md:px-10">
+            {heroImage}
+            {actionsRow}
+          </div>
+          {detailBody}
+          <div className="relative border-0 rounded-xl bg-white w-full p-8">
+            {renderJoinButton()}
+          </div>
+        </div>
+      </div>
+
+      {modals}
+    </>
   );
 }

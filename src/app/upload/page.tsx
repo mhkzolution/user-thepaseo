@@ -8,6 +8,7 @@ import BannerUpload from "@/components/BannerUpload/page";
 import Link from "next/link";
 import useEmblaCarousel from "embla-carousel-react"
 import HeaderMobile from '@/components/HeaderMobile/page';
+import StickyHeroShell from '@/components/StickyHeroShell/page';
 import FormField from '@/components/form/FormField';
 import BranchFilter from "@/components/branch/BranchFilter";
 import { usePreferredBranchId } from "@/lib/usePreferredBranch";
@@ -278,16 +279,15 @@ export default function UploadPage() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto p-0 mb-20 md:mt-10 md:mb-4 mb-4 rounded-xl relative">
-      <HeaderMobile showBack={true} />
-      
-      <div className="md:mt-16 mt-0 mb-0 md:pt-4 pt-16 pb-3 px-3 md:px-4">
-        <BannerUpload />
-      </div>
-
-      <div className="pt-0 m-0 rounded-3xl bg-white shadow relative">
+    <StickyHeroShell
+      className="relative"
+      header={<HeaderMobile showBack={true} />}
+      heroClassName="px-3 md:px-4 pb-3 md:mt-16 md:pt-4"
+      hero={<BannerUpload />}
+      contentClassName="pt-0 m-0 relative shadow"
+    >
         {/* ปุ่ม Test */}
-        <div className="w-full flex justify-center mb-4 -top-20 absolute flex-col items-center">
+        <div className="w-full flex justify-center mb-4 -top-20 absolute flex-col items-center z-20">
           <Button
             className="rounded-full h-40 w-40 text-xl text-center bg-paseo-hover hover:bg-paseo hover:text-paseo-dark hover:border-paseo-dark text-paseo flex flex-col border-4 border-paseo mb-3"
             onClick={() => setShowOptions(!showOptions)}
@@ -494,7 +494,6 @@ export default function UploadPage() {
 
 
           </div>
-      </div>
 
       {isModalOpen && (
               <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center z-50">
@@ -512,7 +511,6 @@ export default function UploadPage() {
                 </div>
               </div>
             )}
-
-    </div>
+    </StickyHeroShell>
   );
 }

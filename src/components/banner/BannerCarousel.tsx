@@ -7,6 +7,11 @@ import Image from "next/image"
 import Link from "next/link"
 import { Skeleton } from "@/components/ui/skeleton"
 
+/** Default / home / upload landscape artwork is 1080×754. */
+export const BANNER_HOME_ASPECT = "1080 / 754"
+/** Login + upload-terms artwork is 2250×2250. */
+export const BANNER_SQUARE_ASPECT = "1 / 1"
+
 export type BannerSlide = {
   id: string
   title: string
@@ -55,9 +60,12 @@ export function useBannerSlides(path: string) {
 export default function BannerCarousel({
   banners,
   loading,
+  aspectRatio = BANNER_HOME_ASPECT,
 }: {
   banners: BannerSlide[]
   loading: boolean
+  /** CSS aspect-ratio string matched to live artwork for this banner slot */
+  aspectRatio?: string
 }) {
   const autoplay = useRef(
     Autoplay({ delay: 5000, stopOnInteraction: true, stopOnMouseEnter: true })
@@ -92,8 +100,11 @@ export default function BannerCarousel({
 
   if (loading) {
     return (
-      <div className="w-full overflow-hidden rounded-2xl shadow">
-        <Skeleton className="w-full rounded-xl" />
+      <div
+        className="w-full overflow-hidden rounded-2xl shadow"
+        style={{ aspectRatio }}
+      >
+        <Skeleton className="h-full w-full rounded-xl" />
       </div>
     )
   }
@@ -103,24 +114,31 @@ export default function BannerCarousel({
   const multiple = snapCount > 1
 
   return (
-    <div className="relative">
-      <div className="embla w-full overflow-hidden rounded-2xl shadow" ref={emblaRef}>
-        <div className="embla__container h-full flex">
-          {banners.map((banner) => (
-            <div className="embla__slide min-w-0 flex-[0_0_100%]" key={banner.id}>
+    <div className="relative w-full" style={{ aspectRatio }}>
+      <div
+        className="embla absolute inset-0 overflow-hidden rounded-2xl shadow"
+        ref={emblaRef}
+      >
+        <div className="embla__container flex h-full">
+          {banners.map((banner, index) => (
+            <div
+              className="embla__slide relative h-full min-w-0 flex-[0_0_100%]"
+              key={banner.id}
+            >
               <Link
                 href={banner.linkUrl || "#"}
-                className="block w-full"
+                className="absolute inset-0 block"
                 draggable={false}
               >
                 <Image
                   src={banner.imageUrl}
                   alt={banner.title}
-                  width={600}
-                  height={600}
-                  className="object-contain w-full h-full"
+                  fill
+                  sizes="(max-width: 768px) 100vw, 672px"
+                  className="object-contain"
                   unoptimized
-                  priority
+                  priority={index === 0}
+                  loading={index === 0 ? undefined : "lazy"}
                   placeholder="blur"
                   blurDataURL="/blur-placeholder.jpg"
                   draggable={false}

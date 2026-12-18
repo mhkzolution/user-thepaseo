@@ -11,7 +11,13 @@ import { useContext, useEffect } from 'react'
 import { AuthContext } from '@/contexts/AuthContext'
 import { SearchProvider } from '@/components/search/search-context'
 
-const PUBLIC_LEGAL_PATHS = ["/privacy", "/terms", "/delete-account"]
+const PUBLIC_LEGAL_PATHS = [
+  "/privacy",
+  "/terms",
+  "/terms-of-service",
+  "/business-information",
+  "/delete-account",
+]
 
 function RequirePhoneGuard({ pathname }: { pathname: string }) {
   const router = useRouter()

@@ -219,6 +219,8 @@ const Navbar = () => {
     pathname.startsWith("/auth") ||
     pathname === "/privacy" ||
     pathname === "/terms" ||
+    pathname === "/terms-of-service" ||
+    pathname === "/business-information" ||
     pathname === "/delete-account"
   ) {
     return null;

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import axios from "axios";
 import LegalPageShell from "@/components/LegalPageShell/page";
+import DeleteAccountRequest from "@/components/DeleteAccountRequest/page";
 import Loading from "@/components/loading";
 import { MdEmail } from "react-icons/md";
 import { FaPhone } from "react-icons/fa6";
@@ -47,13 +48,25 @@ export default function DeleteAccountPage() {
   return (
     <LegalPageShell title="การลบบัญชีผู้ใช้งาน (Delete Account)">
       <div className="prose prose-sm max-w-none text-gray-700 prose-ol:list-decimal prose-ol:pl-6 prose-ul:list-disc prose-ul:pl-6">
-        <p className="text-sm text-gray-500">ปรับปรุงล่าสุด: 18 มิถุนายน 2026</p>
+        <p className="text-sm text-gray-500">ปรับปรุงล่าสุด: 16 ธันวาคม 2026</p>
 
         <p>
           หน้านี้อธิบายวิธีขอลบบัญชีสมาชิก PaseoLife และข้อมูลส่วนบุคคลที่เกี่ยวข้อง
           ตามสิทธิของท่านภายใต้พระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562
           และนโยบายของ Google Play / App Store เกี่ยวกับการลบบัญชีผู้ใช้
         </p>
+
+        <div lang="en" className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700 space-y-1">
+          <p className="font-semibold text-black">Delete your account (summary)</p>
+          <p>
+            Open Profile &gt; &quot;Delete account&quot;, tap &quot;Request Account Deletion&quot; and
+            confirm. Your request is recorded and your account is suspended immediately. Our staff
+            complete the deletion manually within 30 days. You will be signed out after the request
+            is received. To cancel, contact staff before data deletion begins.
+          </p>
+        </div>
+
+        <DeleteAccountRequest />
 
         <h2 className="text-base font-bold text-black mt-6">1. ใครสามารถขอลบบัญชีได้</h2>
         <ul>
@@ -65,19 +78,22 @@ export default function DeleteAccountPage() {
         </ul>
 
         <h2 className="text-base font-bold text-black mt-6">2. วิธีขอลบบัญชี</h2>
-        <p>ปัจจุบันการลบบัญชีดำเนินการผ่านเจ้าหน้าที่ โดยมีขั้นตอนดังนี้:</p>
+        <p>ท่านสามารถขอลบบัญชีได้ในแอปด้วยตนเอง โดยมีขั้นตอนดังนี้:</p>
         <ol>
-          <li>ติดต่อเจ้าหน้าที่ผ่านช่องทางในหัวข้อ &quot;ติดต่อเพื่อขอลบบัญชี&quot; ด้านล่าง</li>
+          <li>เข้าสู่ระบบด้วยบัญชีที่ต้องการลบ แล้วเปิดหน้านี้ (เมนู &quot;ลบบัญชี / Delete account&quot; ในหน้าโปรไฟล์)</li>
+          <li>กดปุ่ม &quot;ขอลบบัญชีของฉัน / Request Account Deletion&quot; และยืนยันในหน้าต่างยืนยัน</li>
           <li>
-            ระบุข้อมูลเพื่อยืนยันตัวตน เช่น เบอร์โทรศัพท์ที่ลงทะเบียน
-            อีเมล (หากมี) หรือชื่อ-นามสกุลในระบบ
+            เมื่อระบบรับคำขอแล้ว บัญชีจะถูกระงับการใช้งานและท่านจะถูกออกจากระบบ
+            เจ้าหน้าที่จะตรวจสอบและดำเนินการลบข้อมูลด้วยตนเอง ภายใน 30 วันปฏิทินนับจากวันที่ส่งคำขอ
           </li>
-          <li>แจ้งความประสงค์ขอลบบัญชี PaseoLife และข้อมูลส่วนบุคคลที่เกี่ยวข้อง</li>
           <li>
-            รอเจ้าหน้าที่ยืนยันและดำเนินการลบบัญชี
-            โดยทั่วไปภายใน 30 วันทำการ นับจากวันที่ยืนยันตัวตนสำเร็จ
+            หากต้องการยกเลิกคำขอ โปรดติดต่อเจ้าหน้าที่ก่อนเริ่มกระบวนการลบข้อมูลที่ไม่สามารถย้อนกลับได้
           </li>
         </ol>
+        <p>
+          การส่งคำขอไม่ได้หมายความว่าบัญชีและข้อมูลถูกลบเสร็จสิ้นทันที
+          หากไม่สามารถส่งคำขอในแอปได้ สามารถติดต่อเจ้าหน้าที่ตามช่องทางด้านล่าง
+        </p>
         <p>
           หากท่านเข้าสู่ระบบด้วย LINE การลบบัญชีจะยกเลิกการเชื่อมต่อกับบัญชี LINE ในระบบสมาชิกด้วย
         </p>
@@ -134,13 +150,15 @@ export default function DeleteAccountPage() {
 
         <h2 className="text-base font-bold text-black mt-6">6. ระยะเวลาดำเนินการ</h2>
         <ul>
-          <li>การยืนยันตัวตน: ภายใน 3–5 วันทำการ หลังได้รับคำขอครบถ้วน</li>
-          <li>การลบบัญชีและข้อมูลหลัก: ภายใน 30 วันทำการ หลังยืนยันตัวตนสำเร็จ</li>
+          <li>การระงับการใช้งานบัญชี: ทันทีเมื่อระบบรับคำขอสำเร็จ</li>
+          <li>การลบบัญชีและข้อมูลหลัก: เจ้าหน้าที่ดำเนินการภายใน 30 วันปฏิทิน นับจากวันที่ส่งคำขอ</li>
           <li>ข้อมูลสำรองบางส่วนอาจใช้เวลานานขึ้นตามระบบจัดเก็บข้อมูล</li>
         </ul>
 
-        <h2 className="text-base font-bold text-black mt-6">7. ติดต่อเพื่อขอลบบัญชี</h2>
-        <p>กรุณาติดต่อเจ้าหน้าที่ด้วยข้อมูลต่อไปนี้:</p>
+        <h2 className="text-base font-bold text-black mt-6">7. ติดต่อเจ้าหน้าที่</h2>
+        <p>
+          หากต้องการยกเลิกคำขอ หรือไม่สามารถส่งคำขอในแอปได้ กรุณาติดต่อเจ้าหน้าที่ด้วยข้อมูลต่อไปนี้:
+        </p>
         <ul>
           <li>หัวข้อ: ขอลบบัญชี PaseoLife</li>
           <li>เบอร์โทรศัพท์ที่ลงทะเบียนในแอป</li>

@@ -107,9 +107,10 @@ export default function CampaignList({
                           height={600}
                           src={r.imageUrl || "/main/no-image.png"}
                           alt={r.name}
-                          className="paseo-press-image w-full object-cover rounded-l-2xl"
+                          sizes="(max-width: 768px) 40vw, 240px"
+                          className="paseo-press-image w-full object-cover rounded-l-2xl aspect-square"
                           unoptimized
-                          priority
+                          loading="lazy"
                           placeholder="blur"
                           blurDataURL="/blur-placeholder.jpg"
                         />

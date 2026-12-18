@@ -144,16 +144,19 @@ export default function UserProfile({ showOn = "mobile" }: Props) {
 
               <div className="flex flex-col item-center gap-1 z-10">
 
-                  <div className="w-20 h-20 picture-section flex flex-row justify-center">
+                  <div className="w-20 h-20 shrink-0 picture-section flex flex-row justify-center overflow-hidden rounded-full">
                     {avatarUrl ? (
                       <Image
                         src={avatarUrl}
                         alt={`${user.name}'s avatar`}
-                        width={72}
-                        height={72}
-                        className="rounded-full object-cover shadow-sm w-20 h-20 md:w-20 md:h-20"
+                        width={80}
+                        height={80}
+                        sizes="80px"
+                        className="rounded-full object-cover shadow-sm w-20 h-20"
                         unoptimized
                         priority
+                        placeholder="blur"
+                        blurDataURL="/blur-placeholder.jpg"
                       />
                     ) : (
                         <HiUserCircle size={72} className="bg-white text-paseo rounded-full" />
@@ -193,7 +196,6 @@ export default function UserProfile({ showOn = "mobile" }: Props) {
                         height={24}
                         className="w-5 h-5 object-contain"
                         unoptimized
-                        priority
                       />
 
                       <div className="flex flex-col justify-center items-start w-full gap-1">

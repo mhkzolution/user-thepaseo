@@ -147,9 +147,10 @@ export default function MiniGameList({
                               alt={game.name}
                               width={300}
                               height={300}
+                              sizes="(max-width: 768px) 45vw, 200px"
                               className="paseo-press-image w-full h-full rounded-xl object-cover"
                               unoptimized
-                              priority
+                              loading="lazy"
                               placeholder="blur"
                               blurDataURL="/blur-placeholder.jpg"
                             />

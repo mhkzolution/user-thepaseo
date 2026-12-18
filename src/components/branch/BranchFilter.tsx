@@ -40,7 +40,7 @@ export default function BranchFilter({
 
   return (
     <div
-      className="mx-auto mb-4 flex w-max max-w-full justify-center gap-2 overflow-x-auto px-1 pb-1 md:gap-3"
+      className="mx-auto flex w-max max-w-full justify-center gap-2 overflow-x-auto px-1 pb-1 md:gap-3"
       role="tablist"
     >
       {items.map((branch) => {

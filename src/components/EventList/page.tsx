@@ -197,9 +197,10 @@ export default function EventList({
                       alt={r.name}
                       width={300}
                       height={300}
-                      className="paseo-press-image w-full h-full rounded-l-xl"
+                      sizes="(max-width: 768px) 40vw, 240px"
+                      className="paseo-press-image w-full h-full rounded-l-xl aspect-square object-cover"
                       unoptimized
-                      priority
+                      loading="lazy"
                       placeholder="blur"
                       blurDataURL="/blur-placeholder.jpg"
                     />

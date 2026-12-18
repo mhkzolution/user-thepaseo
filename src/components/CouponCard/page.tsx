@@ -78,11 +78,12 @@ export default function CouponCard() {
                   <Image
                     src={userCoupon.coupon.imageUrl || "/main/no-image.png"}
                     alt={userCoupon.coupon.name}
-                    width={ 500 }
-                    height={ 500 }
-                    className="object-cover"
+                    width={500}
+                    height={500}
+                    sizes="(max-width: 768px) 40vw, 200px"
+                    className="object-cover aspect-square"
                     unoptimized
-                    priority
+                    loading="lazy"
                     placeholder="blur"
                     blurDataURL="/blur-placeholder.jpg"
                   />

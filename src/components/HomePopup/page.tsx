@@ -5,7 +5,6 @@ import { fetchWithAuth } from "@/lib/fetchWithAuth"
 import useEmblaCarousel from 'embla-carousel-react';
 import Autoplay from 'embla-carousel-autoplay';
 import { IoMdClose } from 'react-icons/io';
-import { Skeleton } from '@/components/ui/skeleton';
 import Link from "next/link";
 import Image from "next/image";
 
@@ -19,21 +18,34 @@ interface Popup {
   endDate: string;
 }
 
+function preloadImage(src: string): Promise<void> {
+  return new Promise((resolve) => {
+    if (!src) {
+      resolve();
+      return;
+    }
+    const img = new window.Image();
+    img.onload = () => resolve();
+    img.onerror = () => resolve();
+    img.src = src;
+  });
+}
+
 export default function HomePopup() {
   const API_URL = process.env.NEXT_PUBLIC_API_URL!
   const [popups, setPopups] = useState<Popup[]>([]);
-  const [loading, setLoading] = useState(true);
   const [isOpen, setIsOpen] = useState(false);
 
-  const [emblaRef, emblaApi] = useEmblaCarousel(
+  const [emblaRef] = useEmblaCarousel(
     { loop: true },
     [Autoplay({ delay: 5000, stopOnInteraction: true })]
   );
 
   useEffect(() => {
+    let cancelled = false;
+
     const fetchPopups = async () => {
       try {
-        setLoading(true);
         const res = await fetchWithAuth(`${API_URL}/banner/popup`);
         if (!res.ok) {
           console.error('Failed to fetch popups:', res.status);
@@ -44,7 +56,6 @@ export default function HomePopup() {
         const today = new Date();
         const todayKey = today.toISOString().split('T')[0];
 
-        // กรอง popup ที่ active และยังไม่ถูกซ่อนในวันนี้
         const validPopups = data.filter(
           (p) =>
             p.isActive &&
@@ -53,22 +64,25 @@ export default function HomePopup() {
             localStorage.getItem(`hidePopup_${p.id}`) !== todayKey
         );
 
-        if (validPopups.length > 0) {
-          setPopups(validPopups);
-          setIsOpen(true);
-        }
+        if (cancelled || validPopups.length === 0) return;
+
+        // Preload first popup image before opening — Home stays interactive meanwhile
+        await preloadImage(validPopups[0].imageUrl);
+
+        if (cancelled) return;
+
+        setPopups(validPopups);
+        setIsOpen(true);
       } catch (error) {
         console.error('Error fetching popups:', error);
-      } finally {
-        setLoading(false);
       }
     };
 
     fetchPopups();
-  }, []);
-
-  useEffect(() => {
-  }, [emblaApi]);
+    return () => {
+      cancelled = true;
+    };
+  }, [API_URL]);
 
   const handleHideToday = () => {
     popups.forEach((popup) => {
@@ -93,42 +107,32 @@ export default function HomePopup() {
         </button>
         <div className="embla w-full" ref={emblaRef}>
           <div className="embla__container h-full flex">
-            {loading ? (
-              Array.from({ length: 3 }).map((_, i) => (
-                <div
-                  key={i}
-                  className="embla__slide flex-[0_0_100%] min-w-0 flex items-center justify-center rounded-2xl"
+            {popups.map((popup, index) => (
+              <div
+                key={popup.id}
+                className="embla__slide flex-[0_0_100%] min-w-0 flex items-center justify-center rounded-2xl"
+              >
+                <Link
+                  href={popup.linkUrl}
+                  rel="noopener noreferrer"
+                  className="relative w-full aspect-square flex items-center justify-center"
                 >
-                  <Skeleton className="w-full rounded-xl" />
-                </div>
-              ))
-            ) : (
-              popups.map((popup, index) => (
-                <div
-                  key={popup.id}
-                  className="embla__slide flex-[0_0_100%] min-w-0 flex items-center justify-center rounded-2xl"
-                >
-                  <Link
-                    href={popup.linkUrl}
-                    rel="noopener noreferrer"
-                    className="w-full flex items-center justify-center"
-                  >
-                    <Image
-                      src={popup.imageUrl}
-                      alt={popup.title}
-                      width={400}
-                      height={400}
-                      className="object-contain w-full h-full rounded-xl"
-                      priority={index === 0}
-                      loading={index === 0 ? undefined : "lazy"}
-                      placeholder="blur"
-                      blurDataURL="/blur-placeholder.jpg"
-                      unoptimized
-                    />
-                  </Link>
-                </div>
-              ))
-            )}
+                  <Image
+                    src={popup.imageUrl}
+                    alt={popup.title}
+                    width={400}
+                    height={400}
+                    sizes="(max-width: 768px) 90vw, 400px"
+                    className="object-contain w-full h-full rounded-xl"
+                    priority={index === 0}
+                    loading={index === 0 ? undefined : "lazy"}
+                    placeholder="blur"
+                    blurDataURL="/blur-placeholder.jpg"
+                    unoptimized
+                  />
+                </Link>
+              </div>
+            ))}
           </div>
         </div>
         <div className="flex justify-end items-center p-0 bg-transparent">

@@ -9,14 +9,15 @@ import Image from "next/image";
 import { CiCalendar } from "react-icons/ci";
 import { CiBitcoin } from "react-icons/ci";
 import Loading from "@/components/loading";
-import UserProfile from "@/components/UserProfile/page";
 import ShareButton from "@/components/ShareButton/page";
 import FavoriteButton from "@/components/FavoriteButton/page";
 import HeaderMobile from '@/components/HeaderMobile/page';
+import DetailHeroLayout from "@/components/DetailHeroLayout/page";
+import DetailHeroImage from "@/components/DetailHeroImage/page";
 import UseCouponModal from "@/components/coupon/UseCouponModal";
 import { dateFromBangkokWallClock } from "@/lib/bangkokDate";
 import { resolveCouponCta } from "@/lib/couponCta";
-import BranchBadge, { BranchLine, branchSummary } from "@/components/branch/BranchBadge";
+import { BranchLine, branchSummary } from "@/components/branch/BranchBadge";
 import { useMemberBranches } from "@/lib/useMemberBranches";
 import type { BranchRef } from "@/lib/branch-badge";
 
@@ -321,176 +322,154 @@ const handleClaim = async () => {
     );
   };
 
+
   const pickupBranch = branchSummary(coupon.branches, memberBranches)
   const locationIsBranch = Boolean(coupon.locationLabel?.trim().startsWith("สาขา"))
   const showPickupLocation = Boolean(coupon.locationLabel) && !(locationIsBranch && pickupBranch)
 
-  return (
-      <div className="md:pt-10 pt-16">
-        <HeaderMobile />
+  const heroImage = (
+    <DetailHeroImage
+      src={displayImageUrl}
+      alt={coupon.name}
+      branches={coupon.branches}
+      allBranches={memberBranches}
+    />
+  );
 
-        <div
-          className="page-enter relative max-w-2xl mx-auto md:pt-10 md:pb-0 pb-safe-clear-action md:mb-10 pt-8 md:mt-6 mt-0 bg-white rounded-3xl flex flex-col md:gap-6 gap-4"
-        >
-  
-          <div className="px-6 md:px-10">
-            {displayImageUrl && (
-              <div className="relative">
-                <BranchBadge branches={coupon.branches} allBranches={memberBranches} />
+  const actionsRow = (
+    <div className="w-full flex flex-row justify-end px-4 py-2 items-center gap-4">
+      {user?.id && (
+        <FavoriteButton targetId={coupon.id} targetType="COUPON" />
+      )}
+      <ShareButton
+        title={coupon?.name || "Event"}
+        linkShare={displayShareUrl ?? undefined}
+      />
+    </div>
+  );
+
+  const detailBody = (
+    <>
+      <div className="px-6 md:px-10">
+        <div className="flex flex-row justify-between align-start px-6">
+          <h1 className="text-sm font-bold text-center">{coupon.name}</h1>
+        </div>
+      </div>
+
+      <div className="px-4 md:px-10">
+        <div className="flex flex-row justify-between align-start gap-4 bg-paseo-hover md:p-6 p-4 px-4 rounded-xl">
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-row item-center align-center gap-2">
+              <CiCalendar size={32} />
+              <p className="text-sm text-black">
+                วันที่ {formatThai(startDate)} - {formatThai(endDate)} นี้
+              </p>
+            </div>
+
+            {coupon.pointCost > 0 && (
+              <div className="flex flex-row item-center align-center gap-2">
                 <Image
-                  width={600}
-                  height={600}
-                  src={displayImageUrl}
-                  alt={coupon.name}
-                  className="w-full h-full object-cover rounded-xl"
+                  src="/icon/icon-point.png"
+                  alt="Thepaseo"
+                  width={100}
+                  height={100}
+                  className="w-6 h-6 object-contain"
                   unoptimized
-                  priority
-                  placeholder="blur"
-                  blurDataURL="/blur-placeholder.jpg"
                 />
+                <p className="text-sm text-black">จำนวนพอยท์ : {coupon.pointCost} พอยท์</p>
               </div>
             )}
 
-            <div className="w-full flex flex-row justify-end px-4 py-2 items-center gap-4">
-              {user?.id && (
-                <FavoriteButton
-                  targetId={coupon.id}
-                  targetType="COUPON"
+            {coupon.pointEarn > 0 && (
+              <div className="flex flex-row item-center align-center gap-2">
+                <Image
+                  src="/icon/icon-point.png"
+                  alt="Thepaseo"
+                  width={100}
+                  height={100}
+                  className="w-6 h-6 object-contain"
+                  unoptimized
                 />
-              )}
-              
-              <ShareButton
-                title={coupon?.name || "Event"}
-                linkShare={displayShareUrl ?? undefined}
+                <p className="text-sm text-black">ผู้เข้าร่วมจะได้รับ: {coupon.pointEarn} พอยท์</p>
+              </div>
+            )}
+
+            <div className="flex flex-row item-center align-center gap-2">
+              <Image
+                src="/icon/icon-point.png"
+                alt="Thepaseo"
+                width={100}
+                height={100}
+                className="w-6 h-6 object-contain"
+                unoptimized
+              />
+              <p className="text-sm text-black">
+                พอยท์ของคุณ : {pointBalance} พอยท์
+              </p>
+            </div>
+            <BranchLine branches={coupon.branches} allBranches={memberBranches} />
+          </div>
+        </div>
+      </div>
+
+      <div className="px-6 md:px-10 min-w-0">
+        <div className="flex flex-col justify-between items-start gap-4 min-w-0 w-full">
+          {coupon.description && (
+            <div className="mb-4 min-w-0 w-full overflow-hidden">
+              <span className="text-base font-bold">รายละเอียด</span>
+              <div
+                className="text-sm prose max-w-none text-gray-700 break-words [overflow-wrap:anywhere] [&_*]:max-w-full [&_*]:break-words [&_*]:whitespace-normal [&_img]:h-auto"
+                dangerouslySetInnerHTML={{ __html: coupon.description }}
               />
             </div>
-          </div>
+          )}
 
-          <div className="px-6 md:px-10">
-            <div className="flex flex-row justify-between align-start px-6">
-              <h1 className="text-sm font-bold text-center">{coupon.name}</h1>
+          {coupon.terms && (
+            <div className="mb-4 min-w-0 w-full overflow-hidden">
+              <span className="text-base font-bold">เงื่อนไข</span>
+              <div
+                className="text-sm prose max-w-none text-gray-700 break-words [overflow-wrap:anywhere] [&_*]:max-w-full [&_*]:break-words [&_*]:whitespace-normal [&_img]:h-auto"
+                dangerouslySetInnerHTML={{ __html: coupon.terms }}
+              />
             </div>
-          </div>
+          )}
 
-          <div className="px-4 md:px-10">
-            <div className="flex flex-row justify-between align-start gap-4 bg-paseo-hover md:p-6 p-4 px-4 rounded-xl">
-              <div className="flex flex-col gap-2">
-                <div className="flex flex-row item-center align-center gap-2">
-                  <CiCalendar size={32} />
-                  <p className="text-sm text-black">
-                    วันที่ {formatThai(startDate)} - {formatThai(endDate)} นี้
-                  </p>
-                </div>
-  
-                {coupon.pointCost > 0 && 
-                <div className="flex flex-row item-center align-center gap-2">
-                  <Image
-                    src="/icon/icon-point.png"
-                    alt="Thepaseo"
-                    width={100}
-                    height={100}
-                    className="w-6 h-6 object-contain"
-                    unoptimized
-                    priority
-                  />
-                  <p className="text-sm text-black">จำนวนพอยท์ : {coupon.pointCost} พอยท์</p>
-                </div>
-                }
-  
-                {coupon.pointEarn > 0 && 
-                <div className="flex flex-row item-center align-center gap-2">
-                  <Image
-                    src="/icon/icon-point.png"
-                    alt="Thepaseo"
-                    width={100}
-                    height={100}
-                    className="w-6 h-6 object-contain"
-                    unoptimized
-                    priority
-                  />
-                  <p className="text-sm text-black">ผู้เข้าร่วมจะได้รับ: {coupon.pointEarn} พอยท์</p>
-                </div>
-                }
-  
-                <div className="flex flex-row item-center align-center gap-2">
-                  <Image
-                    src="/icon/icon-point.png"
-                    alt="Thepaseo"
-                    width={100}
-                    height={100}
-                    className="w-6 h-6 object-contain"
-                    unoptimized
-                    priority
-                  />
-                  <p className="text-sm text-black">
-                    พอยท์ของคุณ : {pointBalance} พอยท์
-                  </p>
-                </div>
-                <BranchLine branches={coupon.branches} allBranches={memberBranches} />
-                
-              </div>
-  
-            </div>
-            
-          </div>
-
-          <div className="px-6 md:px-10 min-w-0">
-            <div className="flex flex-col justify-between items-start gap-4 min-w-0 w-full">
-              {coupon.description && (
-                <div className="mb-4 min-w-0 w-full overflow-hidden">
-                  <span className="text-base font-bold">รายละเอียด</span>
-                  <div
-                  className="text-sm prose max-w-none text-gray-700 break-words [overflow-wrap:anywhere] [&_*]:max-w-full [&_*]:break-words [&_*]:whitespace-normal [&_img]:h-auto"
-                    dangerouslySetInnerHTML={{ __html: coupon.description }}
-                  />
-                </div>
+          {(showPickupLocation || pickupBranch) && (
+            <div className="mb-4 min-w-0 w-full overflow-hidden">
+              <span className="text-base font-bold">จุดแลกรับของราลวัล</span>
+              {showPickupLocation && (
+                <p className="text-sm text-gray-700">{coupon.locationLabel}</p>
               )}
-
-              {coupon.terms && (
-                <div className="mb-4 min-w-0 w-full overflow-hidden">
-                  <span className="text-base font-bold">เงื่อนไข</span>
-                  <div
-                    className="text-sm prose max-w-none text-gray-700 break-words [overflow-wrap:anywhere] [&_*]:max-w-full [&_*]:break-words [&_*]:whitespace-normal [&_img]:h-auto"
-                      dangerouslySetInnerHTML={{ __html: coupon.terms }}
-                    />
-                </div>
-              )}
-
-              {(showPickupLocation || pickupBranch) && (
-                <div className="mb-4 min-w-0 w-full overflow-hidden">
-                  <span className="text-base font-bold">จุดแลกรับของราลวัล</span>
-                  {showPickupLocation && (
-                    <p className="text-sm text-gray-700">{coupon.locationLabel}</p>
-                  )}
-                  {pickupBranch && (
-                    <p className="text-sm text-gray-700">
-                      สาขา: {pickupBranch}
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {coupon.eligibilityLabel && (
-                <div className="mb-4 min-w-0 w-full overflow-hidden">
-                  <span className="text-base font-bold">เงื่อนไขผู้มีสิทธิ์</span>
-                  <p className="text-sm text-gray-700">{coupon.eligibilityLabel}</p>
-                </div>
+              {pickupBranch && (
+                <p className="text-sm text-gray-700">สาขา: {pickupBranch}</p>
               )}
             </div>
+          )}
 
-          </div>
-
-        {/* ✅ ปุ่มรับคูปอง */}
-        <div className="fixed bottom-0 z-[60] mx-auto w-full max-w-2xl border bg-white p-2 pb-safe-action md:relative md:z-auto md:rounded-xl md:border-0 md:p-8">
-          {renderButton()}
+          {coupon.eligibilityLabel && (
+            <div className="mb-4 min-w-0 w-full overflow-hidden">
+              <span className="text-base font-bold">เงื่อนไขผู้มีสิทธิ์</span>
+              <p className="text-sm text-gray-700">{coupon.eligibilityLabel}</p>
+            </div>
+          )}
         </div>
+      </div>
+    </>
+  );
 
-        {/* ✅ Modal ยืนยันการรับ */}
-        {showConfirmModal && (
-          <div
-              className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40"
-              style={{ backdropFilter: "blur(2px)" }}
-            >
+  const footerBar = (
+    <div className="fixed bottom-0 z-[60] mx-auto w-full max-w-2xl border bg-white p-2 pb-safe-action md:relative md:z-auto md:rounded-xl md:border-0 md:p-8">
+      {renderButton()}
+    </div>
+  );
+
+  const modals = (
+    <>
+      {showConfirmModal && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40"
+          style={{ backdropFilter: "blur(2px)" }}
+        >
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-2">
             <div className="bg-white p-6 rounded-xl shadow-md max-w-sm w-full text-center">
               <h2 className="text-lg font-semibold mb-2">ยืนยันการรับคูปอง</h2>
@@ -515,18 +494,46 @@ const handleClaim = async () => {
             </div>
           </div>
         </div>
-        )}
+      )}
 
-        {/* ✅ Modal หลังแลกสำเร็จ */}
-        <UseCouponModal
-          show={showUseModal}
-          onClose={() => setShowUseModal(false)}
-          userCouponId={userCouponId}
-          initialRedeemCode={claimedRedeemCode}
-        />
+      <UseCouponModal
+        show={showUseModal}
+        onClose={() => setShowUseModal(false)}
+        userCouponId={userCouponId}
+        initialRedeemCode={claimedRedeemCode}
+      />
+    </>
+  );
 
-
+  return (
+    <>
+      <div className="md:hidden">
+        <DetailHeroLayout
+          hero={<div className="px-4 pb-2">{heroImage}</div>}
+          clearFixedFooter
+          contentClassName="pt-2"
+          footer={footerBar}
+        >
+          <div className="px-6">{actionsRow}</div>
+          {detailBody}
+        </DetailHeroLayout>
       </div>
-    </div>
+
+      <div className="hidden md:block md:pt-10 pt-16">
+        <HeaderMobile />
+        <div className="page-enter relative max-w-2xl mx-auto md:pt-10 md:pb-0 pb-safe-clear-action md:mb-10 pt-8 md:mt-6 mt-0 bg-white rounded-3xl flex flex-col md:gap-6 gap-4">
+          <div className="px-6 md:px-10">
+            {heroImage}
+            {actionsRow}
+          </div>
+          {detailBody}
+          <div className="relative z-auto rounded-xl border-0 bg-white p-8">
+            {renderButton()}
+          </div>
+        </div>
+      </div>
+
+      {modals}
+    </>
   );
 }

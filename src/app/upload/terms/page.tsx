@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import axios from "axios";
 import BannerUploadTerm from "@/components/BannerUploadTerm/page";
 import HeaderMobile from '@/components/HeaderMobile/page';
+import StickyHeroShell from '@/components/StickyHeroShell/page';
 import Loading from "@/components/loading";
 
 interface UploadTerm {
@@ -17,7 +18,6 @@ export default function UploadTermPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Fetch UploadTerm on mount
   useEffect(() => {
     const fetchTerm = async () => {
       try {
@@ -40,37 +40,36 @@ export default function UploadTermPage() {
 
   if (error) {
     return (
-      <div className="max-w-2xl mx-auto p-0 mt-0 mb-20 md:mt-20 md:mb-20 mb-4 md:rounded-xl overflow-hidden">
-        <div className="min-h-dvh pt-0 m-0 rounded-3xl bg-white shadow relative flex items-center justify-center">
-          <div className="text-center text-red-500">{error}</div>
-        </div>
-      </div>
+      <StickyHeroShell
+        header={<HeaderMobile showBack={true} />}
+        heroClassName="md:mt-16"
+        hero={<div className="md:hidden" aria-hidden />}
+        contentClassName="min-h-dvh flex items-center justify-center shadow"
+      >
+        <div className="text-center text-red-500 p-4">{error}</div>
+      </StickyHeroShell>
     );
   }
 
   return (
-    <div className="max-w-2xl mx-auto p-0 px-0 mb-20 md:mt-16 md:mb-0 mb-4 rounded-xl">
-      
-      <HeaderMobile showBack={true} />
+    <StickyHeroShell
+      header={<HeaderMobile showBack={true} />}
+      heroClassName="px-4 py-4 md:mt-16"
+      hero={<BannerUploadTerm />}
+      contentClassName="min-h-dvh shadow"
+    >
+      <div className="space-y-4 md:p-10 py-8 px-4 overflow-hidden">
+        <h3 className="text-black text-base font-bold">เงื่อนไขการสะสมพอยท์</h3>
 
-     <div className="md:mt-16 mt-14 mb-0 py-4 px-4 md:px-4">
-        <BannerUploadTerm />
+        {term.description ? (
+          <div
+            className="prose text-wrap text-sm mb-2 prose-ol:list-decimal prose-ol:pl-6 prose-ul:list-disc prose-ul:pl-6"
+            dangerouslySetInnerHTML={{ __html: term.description }}
+          />
+        ) : (
+          <p className="text-gray-500">No terms defined.</p>
+        )}
       </div>
-
-      <div className="min-h-dvh pt-0 m-0 rounded-3xl bg-white shadow relative">
-        <div className="space-y-4 md:p-10 py-8 px-4 overflow-hidden">
-          <h3 className="text-black text-base font-bold">เงื่อนไขการสะสมพอยท์</h3>
-
-          {term.description ? (
-            <div
-              className="prose text-wrap text-sm mb-2 prose-ol:list-decimal prose-ol:pl-6 prose-ul:list-disc prose-ul:pl-6"
-              dangerouslySetInnerHTML={{ __html: term.description }}
-            />
-          ) : (
-            <p className="text-gray-500">No terms defined.</p>
-          )}
-        </div>
-      </div>
-    </div>
+    </StickyHeroShell>
   );
 }

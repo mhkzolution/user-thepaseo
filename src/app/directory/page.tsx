@@ -11,6 +11,7 @@ import { debounce } from 'lodash';
 import useEmblaCarousel from 'embla-carousel-react';
 import Loading from '@/components/loading';
 import HeaderMobile from '@/components/HeaderMobile/page';
+import StickyHeroShell from '@/components/StickyHeroShell/page';
 import { restoreShopReturnScroll } from '@/components/ShopReturnScroll/page';
 import { CiSearch, CiCircleRemove } from 'react-icons/ci';
 import { HiMiniSquares2X2 } from "react-icons/hi2";
@@ -358,223 +359,234 @@ useEffect(() => {
     (shop) => getShopStatus(shop.hours ?? []) !== null
   );
 
-  return (
-    <div className="max-w-2xl mx-auto p-0 mb-20 md:mt-10 md:mb-4 mb-4 rounded-xl">
-      <HeaderMobile />
-    
-      <div className="md:mt-16 mt-0 mb-0 md:pt-4 pt-16">
-        <div className="relative max-w-2xl mx-auto md:pt-10 pt-8 md:mt-0 mt-0 bg-white rounded-3xl shadow-md flex flex-col gap-4">
-          <div className="px-4 pt-0 md:px-10 md:pt-0">
-            <div className="flex flex-row gap-2 px-4">
-              <span className="text-base font-bold">ร้านค้า</span>
-            </div>
-          </div>
-          
-          <div className="flex flex-col gap-4 px-4">
-            {/* Section 1: Search */}
-            <div className="px-2 pt-0 md:px-10 md:pt-0 mb-2">
-              <div className="relative ">
-                <input
-                  type="text"
-                  placeholder="ค้นหาร้านค้า..."
-                  value={filters.search}
-                  onChange={(e) => setFilters({ ...filters, search: e.target.value })}
-                  className="bg-gray-50 p-2 rounded-full w-full focus:outline-none focus:ring-2 focus:ring-paseo pl-10 pr-10"
-                />
-                <CiSearch className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={20} />
-                {filters.search && (
-                  <button
-                    onClick={handleClearSearch}
-                    className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                    aria-label="ล้างการค้นหา"
-                  >
-                    <CiCircleRemove size={24} />
-                  </button>
-                )}
-              </div>
+  const filterHeader = (
+    <div className="w-full bg-white rounded-t-3xl px-4 pt-6 pb-8 md:rounded-none md:px-10 md:pt-10 md:pb-6">
+      {/* Title + Search — single container padding, no nested horizontal padding */}
+      <div className="flex flex-col gap-3">
+        <h2 className="text-base font-bold text-left text-gray-900">ร้านค้า</h2>
 
-            </div>
-            
+        <div className="relative w-full">
+          <input
+            type="text"
+            placeholder="ค้นหาร้านค้า..."
+            value={filters.search}
+            onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+            className="w-full rounded-full bg-gray-50 p-2.5 pl-10 pr-10 text-sm focus:outline-none focus:ring-2 focus:ring-paseo"
+          />
+          <CiSearch
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+            size={20}
+          />
+          {filters.search && (
+            <button
+              type="button"
+              onClick={handleClearSearch}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+              aria-label="ล้างการค้นหา"
+            >
+              <CiCircleRemove size={24} />
+            </button>
+          )}
+        </div>
+      </div>
 
-            {/* Section 2: Branches */}
-            <div className="flex flex-col px-2 pt-0 md:px-4 md:pt-0 gap-3">
-              <span className="text-base font-bold">สาขา</span>
+      {/* Branch — clear separation from search */}
+      <div className="mt-6 flex flex-col gap-3 md:mt-5">
+        <h3 className="text-base font-bold text-left text-gray-900">สาขา</h3>
+        <div className="flex w-full justify-center">
+          <BranchFilter
+            includeAll={false}
+            branches={branches}
+            selectedId={filters.branchId || null}
+            selectionReady={Boolean(filters.branchId) || preferredBranch.ready}
+            onChange={(id) =>
+              setFilters({
+                ...filters,
+                branchId: id || "",
+                categoryId: "",
+              })
+            }
+          />
+        </div>
+      </div>
 
-              <BranchFilter
-                includeAll={false}
-                branches={branches}
-                selectedId={filters.branchId || null}
-                selectionReady={Boolean(filters.branchId) || preferredBranch.ready}
-                onChange={(id) =>
-                  setFilters({
-                    ...filters,
-                    branchId: id || "",
-                    categoryId: "",
-                  })
+      {/* Category — ~28–32px below branch section */}
+      <div className="mt-8 flex flex-col gap-3 md:mt-6">
+        <h3 className="text-base font-bold text-left text-gray-900">หมวดหมู่</h3>
+
+        {categories.length === 0 ? (
+          <p className="text-sm text-gray-500">ไม่มีหมวดหมู่ที่มีร้านค้า</p>
+        ) : (
+          <div className="grid grid-cols-4 gap-x-2 gap-y-4 md:grid-cols-8 md:gap-3">
+            {categories.map((category) => (
+              <button
+                key={category.id}
+                type="button"
+                onClick={() =>
+                  setFilters({ ...filters, categoryId: category.id })
                 }
-              />
-            </div>
-
-            {/* Section 3: Categories */}
-            <div className="flex flex-col px-2 pt-0 md:px-4 md:pt-0 gap-3">
-              <span className="text-base font-bold">หมวดหมู่</span>
-
-              {categories.length === 0 ? (
-                <p className="text-gray-500">ไม่มีหมวดหมู่ที่มีร้านค้า</p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <div className="grid grid-cols-4 md:grid-cols-8 auto-cols-[90px] md:gap-2 gap-2 pb-2 scrollbar-hidden">
-
-                    {categories.map((category) => (
-                      <button
-                        key={category.id}
-                        type="button"
-                        onClick={() =>
-                          setFilters({ ...filters, categoryId: category.id })
-                        }
-                        aria-pressed={filters.categoryId === category.id}
-                        className="paseo-choice-press group flex flex-col items-center gap-2 w-[80px]"
-                      >
-
-                        <div
-                          data-selected={filters.categoryId === category.id}
-                          className="paseo-choice md:w-14 md:h-14 w-16 h-16 p-2 rounded-xl overflow-hidden flex items-center justify-center"
-                        >
-                          <Image
-                            src={category.imageUrl || "/images/no-image.png"}
-                            alt={category.name}
-                            width={80}
-                            height={80}
-                            className="w-full h-full object-contain"
-                            unoptimized
-                            priority
-                          />
-                        </div>
-
-                        <span className="text-xs font-semibold text-center leading-tight line-clamp-1 break-words w-16 min-h-[2rem] text-gray-900">
-                          {category.name}
-                        </span>
-
-                      </button>
-                    ))}
-
-                    {/* ALL */}
-                    <button
-                      type="button"
-                      onClick={() => setFilters({ ...filters, categoryId: "" })}
-                      aria-pressed={filters.categoryId === ""}
-                      className="paseo-choice-press group flex flex-col items-center gap-2 min-w-[80px]"
-                    >
-                      <div
-                        data-selected={filters.categoryId === ""}
-                        className="paseo-choice md:w-14 md:h-14 w-16 h-16 p-2 rounded-xl flex items-center justify-center"
-                      >
-                        <Image
-                          src="/icon/icon-all.png"
-                          alt="all"
-                          width={40}
-                          height={40}
-                          className="w-full h-full object-contain"
-                          unoptimized
-                          priority
-                          blurDataURL="/blur-placeholder.jpg"
-                        />
-                      </div>
-
-                      <span className="text-xs font-semibold text-center leading-tight line-clamp-1 break-words w-16 min-h-[2rem] text-gray-900">
-                        ทั้งหมด
-                      </span>
-                    </button>
-                  </div>
+                aria-pressed={filters.categoryId === category.id}
+                className="paseo-choice-press group flex w-full flex-col items-center gap-2"
+              >
+                <div
+                  data-selected={filters.categoryId === category.id}
+                  className="paseo-choice flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl p-2 md:h-14 md:w-14"
+                >
+                  <Image
+                    src={category.imageUrl || "/images/no-image.png"}
+                    alt={category.name}
+                    width={80}
+                    height={80}
+                    className="h-full w-full object-contain"
+                    unoptimized
+                    priority
+                  />
                 </div>
-              )}
-            </div>
-          </div>
 
-          <div className="md:px-6 md:py-8 px-4 py-6 md:p-4 bg-gray-100 rounded-3xl">
-            {/* Error Message */}
-            {error && <p className="text-red-500 mb-4">{error}</p>}
+                <span className="line-clamp-2 min-h-[2.25rem] w-full text-center text-xs font-semibold leading-tight break-words text-gray-900">
+                  {category.name}
+                </span>
+              </button>
+            ))}
 
-            {/* Loading Indicator for Search */}
-            {filterLoading && (
-              <p className="text-gray-500 text-center mb-4">กำลังค้นหา...</p>
-            )}
-
-            {/* Shop Grid */}
-            {shops.length === 0 ? (
-              <p className="text-gray-500">ไม่พบร้านค้า</p>
-            ) : (
-              <>
-
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 md:gap-4 gap-4">
-                {visibleShops.map((shop) => {
-                  const status = getShopStatus(shop.hours ?? []);
-
-                  return (
-                  <Link
-                    key={shop.id}
-                    href={`/shop/${shop.id}?from=directory&${new URLSearchParams(
-                      Object.entries(filters).filter(([_, v]) => Boolean(v)) as [string, string][]
-                    ).toString()}`}
-                    className={`${styles.card} relative overflow-hidden bg-white p-2 rounded-xl shadow-sm`}
-                  >
-                    {status && (
-                      <span
-                        className={`absolute top-2 right-2 z-10 h-3 w-3 rounded-full ring-2 ring-white ${
-                          status.open ? "bg-paseo" : "bg-gray-200"
-                        }`}
-                        title={status.open ? "เปิดอยู่" : "ปิดอยู่"}
-                        aria-label={status.open ? "ร้านเปิดอยู่" : "ร้านปิดอยู่"}
-                      />
-                    )}
-
-                    <div className={`${styles.image} relative flex justify-center h-24`}>
-                      {shop.logoUrl ? (
-                        <Image
-                          src={
-                            shop.logoUrl.startsWith('/')
-                              ? shop.logoUrl
-                              : shop.logoUrl.startsWith('http')
-                              ? shop.logoUrl
-                              : '/images/no-image.png'
-                          }
-                          alt={shop.name}
-                          width={60}
-                          height={60}
-                          className={`${styles.zoom} object-contain w-22 h-22 rounded-lg`}
-                          unoptimized
-                          priority
-                          placeholder="blur"
-                          blurDataURL="/blur-placeholder.jpg"
-                        />
-                      ) : (
-                        <div className={`${styles.zoom} w-22 h-22 bg-paseo-hover flex items-center justify-center rounded-lg p-2`}>
-                          <span className="text-gray-500 text-xs">Image</span>
-                        </div>
-                      )}
-
-                    </div>
-                    <div className="flex flex-col gap-0 items-start">
-                      <p
-                        className="text-xs font-semibold text-white px-2 py-0 rounded-lg"
-                        style={{
-                          backgroundColor: shop.category?.color || "#9dc93c"
-                        }}
-                      >
-                        {shop.category?.name || "-"}
-                      </p>
-                      <h2 className="md:text-sm text-xs font-semibold mt-1 mb-0">{shop.name}</h2>
-                      <p className="text-xs text-gray-600">{shop.branch?.name || '-'}</p>
-                    </div>
-                  </Link>
-                  );
-                })}
+            <button
+              type="button"
+              onClick={() => setFilters({ ...filters, categoryId: "" })}
+              aria-pressed={filters.categoryId === ""}
+              className="paseo-choice-press group flex w-full flex-col items-center gap-2"
+            >
+              <div
+                data-selected={filters.categoryId === ""}
+                className="paseo-choice flex h-16 w-16 shrink-0 items-center justify-center rounded-xl p-2 md:h-14 md:w-14"
+              >
+                <Image
+                  src="/icon/icon-all.png"
+                  alt="all"
+                  width={40}
+                  height={40}
+                  className="h-full w-full object-contain"
+                  unoptimized
+                  priority
+                  blurDataURL="/blur-placeholder.jpg"
+                />
               </div>
-              </>
-            )}
+
+              <span className="line-clamp-2 min-h-[2.25rem] w-full text-center text-xs font-semibold leading-tight break-words text-gray-900">
+                ทั้งหมด
+              </span>
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  const merchantListing = (
+    <>
+      {error && <p className="text-red-500 mb-4">{error}</p>}
+
+      {filterLoading && (
+        <p className="text-gray-500 text-center mb-4">กำลังค้นหา...</p>
+      )}
+
+      {shops.length === 0 ? (
+        <p className="text-gray-500">ไม่พบร้านค้า</p>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 md:gap-4 gap-4">
+          {visibleShops.map((shop) => {
+            const status = getShopStatus(shop.hours ?? []);
+
+            return (
+              <Link
+                key={shop.id}
+                href={`/shop/${shop.id}?from=directory&${new URLSearchParams(
+                  Object.entries(filters).filter(([_, v]) => Boolean(v)) as [string, string][]
+                ).toString()}`}
+                className={`${styles.card} relative overflow-hidden bg-white p-2 rounded-xl shadow-sm`}
+              >
+                {status && (
+                  <span
+                    className={`absolute top-2 right-2 z-10 h-3 w-3 rounded-full ring-2 ring-white ${
+                      status.open ? "bg-paseo" : "bg-gray-200"
+                    }`}
+                    title={status.open ? "เปิดอยู่" : "ปิดอยู่"}
+                    aria-label={status.open ? "ร้านเปิดอยู่" : "ร้านปิดอยู่"}
+                  />
+                )}
+
+                <div className={`${styles.image} relative flex justify-center h-24`}>
+                  {shop.logoUrl ? (
+                    <Image
+                      src={
+                        shop.logoUrl.startsWith('/')
+                          ? shop.logoUrl
+                          : shop.logoUrl.startsWith('http')
+                          ? shop.logoUrl
+                          : '/images/no-image.png'
+                      }
+                      alt={shop.name}
+                      width={60}
+                      height={60}
+                      className={`${styles.zoom} object-contain w-22 h-22 rounded-lg`}
+                      unoptimized
+                      loading="lazy"
+                      placeholder="blur"
+                      blurDataURL="/blur-placeholder.jpg"
+                    />
+                  ) : (
+                    <div className={`${styles.zoom} w-22 h-22 bg-paseo-hover flex items-center justify-center rounded-lg p-2`}>
+                      <span className="text-gray-500 text-xs">Image</span>
+                    </div>
+                  )}
+                </div>
+                <div className="flex flex-col gap-0 items-start">
+                  <p
+                    className="text-xs font-semibold text-white px-2 py-0 rounded-lg"
+                    style={{
+                      backgroundColor: shop.category?.color || "#9dc93c"
+                    }}
+                  >
+                    {shop.category?.name || "-"}
+                  </p>
+                  <h2 className="md:text-sm text-xs font-semibold mt-1 mb-0">{shop.name}</h2>
+                  <p className="text-xs text-gray-600">{shop.branch?.name || '-'}</p>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+
+  return (
+    <>
+      {/* Mobile: sticky filter + overlapping gray listing */}
+      <div className="md:hidden">
+        <StickyHeroShell
+          header={<HeaderMobile />}
+          hero={filterHeader}
+          heroClassName="z-0 sticky top-16 bg-white rounded-t-3xl -mb-10 md:static md:top-auto md:mb-0"
+          contentBackgroundClass="bg-gray-100"
+          contentClassName="relative z-10 rounded-t-3xl md:px-6 md:py-8 px-4 py-6"
+        >
+          {merchantListing}
+        </StickyHeroShell>
+      </div>
+
+      {/* Desktop: original nested card layout */}
+      <div className="hidden md:block max-w-2xl mx-auto p-0 mb-20 md:mt-10 md:mb-4 mb-4 rounded-xl">
+        <HeaderMobile />
+
+        <div className="md:mt-16 mt-0 mb-0 md:pt-4 pt-16">
+          <div className="relative max-w-2xl mx-auto md:pt-10 pt-8 md:mt-0 mt-0 bg-white rounded-3xl shadow-md flex flex-col gap-4">
+            {filterHeader}
+            <div className="md:px-6 md:py-8 px-4 py-6 md:p-4 bg-gray-100 rounded-3xl">
+              {merchantListing}
+            </div>
           </div>
         </div>
       </div>
-    </div>
+    </>
   );
 }
